@@ -14,6 +14,15 @@
     var mc=document.getElementById('mainContent');if(mc)new MutationObserver(soon).observe(mc,{childList:true,subtree:true});
     mark();window.addEventListener('resize',soon);
     window.addEventListener('resize',function(){if(window.innerWidth>768)close()});
+    function place(){
+      if(window.innerWidth>768){b.style.top='';return}
+      var bot=0,els=document.body.children;
+      for(var i=0;i<els.length;i++){var e=els[i];if(e===b||e===k||e.id==='sidebarNav'||e.id==='elkStatus')continue;
+        var cs=getComputedStyle(e);if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden')continue;
+        var r=e.getBoundingClientRect();if(r.top<=1&&r.width>=window.innerWidth*0.85&&r.height>0&&r.height<window.innerHeight*0.4)bot=Math.max(bot,r.bottom)}
+      b.style.top=(bot>0?Math.round(bot)+8:10)+'px';
+    }
+    place();setInterval(place,500);window.addEventListener('resize',place);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
