@@ -1,0 +1,47 @@
+/* Mobile layout (<=768px). Desktop untouched. */
+#elkMenuBtn,#elkNavBack{display:none}
+@media(max-width:768px){
+ html,body{max-width:100%;overflow-x:hidden}
+ #appLayout{display:block!important;min-height:0!important}
+ #sidebarNav{position:fixed!important;top:0!important;bottom:0!important;right:0!important;left:auto!important;height:100vh!important;min-height:0!important;width:min(84vw,310px)!important;min-width:0!important;z-index:2147481000!important;transform:translateX(105%);transition:transform .25s ease;overflow-y:auto!important;-webkit-overflow-scrolling:touch;box-shadow:none;padding-bottom:60px}
+ body.elk-nav-open #sidebarNav{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.25)}
+ #sidebarNav .sb-label,#sidebarNav .sb-group-label{display:block!important}
+ #sidebarNav #sidebarLogo{display:block!important}
+ #sidebarNav .sb-std{display:inline!important}
+ #sidebarNav .sb-item{justify-content:flex-start!important;font-size:1rem!important;padding:12px 16px!important;min-height:44px}
+ #sidebarNav #collapseBtn{display:none!important}
+ #elkNavBack{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147480900;opacity:0;pointer-events:none;transition:opacity .25s}
+ body.elk-nav-open #elkNavBack{opacity:1;pointer-events:auto}
+ #elkMenuBtn{display:flex;align-items:center;gap:6px;position:fixed;top:10px;right:10px;z-index:2147480800;background:#2f4b75;color:#fff;border:1px solid #fff;border-radius:10px;padding:8px 12px;font:700 .9rem Cairo,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+ body.elk-nav-open #elkMenuBtn{display:none}
+ #mainContent{width:100%!important;max-width:100%!important;padding:10px 8px 96px!important;box-sizing:border-box}
+ main{width:100%!important;max-width:100%!important;box-sizing:border-box}
+ #mainContent *{max-width:100%;box-sizing:border-box}
+ #mainContent img{max-width:100%;height:auto}#mainContent canvas,#mainContent svg{max-width:100%}
+ #mainContent .grid,#mainContent [class*="grid-cols-"],#mainContent [style*="grid-template-columns"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important}
+ #mainContent [style*="display:flex"],#mainContent [style*="display: flex"],#mainContent .flex{flex-wrap:wrap}
+ #mainContent table{width:100%!important;table-layout:auto;font-size:.74rem}
+ #mainContent th,#mainContent td{padding:4px 2px!important;word-break:normal;overflow-wrap:normal;min-width:0!important;font-size:.7rem}
+ #mainContent table:not(.elk-wide){table-layout:fixed}
+ #mainContent table:not(.elk-wide) th,#mainContent table:not(.elk-wide) td{width:auto!important}
+ #mainContent table:not(.elk-wide) th{font-size:.62rem!important;line-height:1.2;overflow-wrap:anywhere}
+ #mainContent table input,#mainContent table select{padding:3px 1px!important;font-size:12px!important;text-align:center;min-width:0!important;width:100%!important}
+
+ .elk-g2,.elk-g3,.elk-g4,.elk-g5,.elk-g6,.elk-sel,.elk-kp,.elk-det-g{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .elk-cols{grid-template-columns:minmax(0,1fr)!important}
+ .elk-g2>*,.elk-g3>*,.elk-sel>*{min-width:0}
+ #elkStatus{height:auto!important;min-height:30px;flex-wrap:wrap;gap:4px 6px;padding:4px 8px!important;justify-content:center!important}
+ #elkStatusTxt{max-width:100%;overflow:hidden}
+ #elkStatusBtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+ #elkStyleBtn,#asIndicator{position:static!important;left:auto!important;right:auto!important;bottom:auto!important}
+ #elkStyleBtn{box-shadow:none!important;padding:4px 8px!important;font-size:.7rem!important}
+ #mainContent input:not([type=checkbox]):not([type=radio]),#mainContent select,#mainContent textarea{width:100%!important;min-width:0!important;font-size:16px}
+
+ #mainContent .section-card>div[style*="align-items:stretch"]{flex-direction:column-reverse!important;flex-wrap:nowrap!important}
+ #mainContent .section-card>div[style*="align-items:stretch"]>div[style*="width: 160px"]{width:100%!important;height:120px!important;min-height:120px!important;flex-shrink:0}
+ #mainContent table.elk-wide{width:auto!important;min-width:100%}
+ #mainContent table.elk-wide th,#mainContent table.elk-wide td{word-break:normal!important;white-space:nowrap;min-width:auto!important;padding:5px!important}
+ #mainContent button{white-space:normal}
+ .chart-container{position:relative!important;height:340px!important;min-height:340px!important;width:100%!important}
+ .chart-container canvas{width:100%!important;height:100%!important}
+}
