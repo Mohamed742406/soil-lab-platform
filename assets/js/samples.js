@@ -298,6 +298,7 @@
   function saveCurrent(tab, silent) {
     tab = tab || curTabId();
     var meta = metaFromScreen();
+    if (!meta.code && _currentId) { var cur = byId(_currentId); if (cur && cur.code) meta.code = cur.code; }
     if (!meta.code) {
       if (!silent) { toast('اكتب كود العينة الأول في خانة «كود العينة»', '#b05a00'); var el = $('gpi_sampleId'); if (el) el.focus(); }
       return false;
@@ -643,6 +644,7 @@
   /* ════════════ strip inside every test tab ════════════ */
   function refreshStrip() {
     var code = gpi('gpi_sampleId');
+    if (!code && _currentId) { var cu = byId(_currentId); if (cu) code = cu.code || ''; }
     var s = code ? byCode(code) : (_currentId ? byId(_currentId) : null);
     var mark = '', cls = '';
     if (_dirty) { mark = '— فيه تغييرات مش محفوظة' + (code ? ' · ' + code : ''); cls = 'warn'; }
@@ -703,7 +705,16 @@
       if (pg) pg.style.display = 'none';
       document.body.classList.remove('sr-samples-on');
       var nb2 = $('tabSamples'); if (nb2) nb2.classList.remove('sb-active');
-      return orig.apply(this, arguments);
+      var r = orig.apply(this, arguments);
+      /* keep the open sample's code visible after moving between tabs */
+      try {
+        if (_currentId && tab !== 'Samples') {
+          var s0 = byId(_currentId);
+          if (s0 && s0.code && !gpi('gpi_sampleId')) setGpi('gpi_sampleId', s0.code);
+          refreshStrip();
+        }
+      } catch (e) {}
+      return r;
     };
   }
 
