@@ -251,6 +251,44 @@
   /* ── اللوحة جنب خانات الإدخال ── */
   function dockState() { try { return localStorage.getItem(DOCK_KEY) || 'open'; } catch (e) { return 'open'; } }
   function setDockState(v) { try { localStorage.setItem(DOCK_KEY, v); } catch (e) {} }
+
+  /* ── عرض مساحة الصور (العمود) — بيتسحب ويتحفظ ── */
+  var PW_KEY = 'elk_photo_panel_w';
+  function defaultPanelW() { return window.innerWidth <= 1399 ? 380 : 460; }
+  function panelW() {
+    var v = parseInt(localStorage.getItem(PW_KEY) || '', 10);
+    if (!v || v < 300 || v > 900) v = defaultPanelW();
+    return Math.min(v, Math.round(window.innerWidth * 0.62));
+  }
+  function setPanelW(v) {
+    v = Math.max(300, Math.min(900, Math.min(Math.round(v), Math.round(window.innerWidth * 0.62))));
+    try { localStorage.setItem(PW_KEY, String(v)); } catch (e) {}
+    document.body.style.setProperty('--elk-ph-w', v + 'px');
+    return v;
+  }
+  function applyPanelW() {
+    if (isMobile()) return;
+    document.body.style.setProperty('--elk-ph-w', panelW() + 'px');
+  }
+  function bindGrab(dock) {
+    if (!dock || dock.__elkGrab) return;
+    dock.__elkGrab = 1;
+    dock.addEventListener('pointerdown', function (e) {
+      var tg = e.target;
+      if (!tg || String(tg.className || '').indexOf('elk-ph-grab') < 0) return;
+      e.preventDefault();
+      var startX = e.clientX, startW = panelW();
+      function mv(ev) { setPanelW(startW + (ev.clientX - startX)); }
+      function up() { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); }
+      document.addEventListener('pointermove', mv);
+      document.addEventListener('pointerup', up);
+    });
+    dock.addEventListener('dblclick', function (e) {
+      var tg = e.target;
+      if (!tg || String(tg.className || '').indexOf('elk-ph-grab') < 0) return;
+      setPanelW(defaultPanelW());
+    });
+  }
   function isMobile() { return window.matchMedia('(max-width: 980px)').matches; }
 
   function ensureNodes() {
@@ -258,10 +296,19 @@
       var d = document.createElement('div'); d.id = 'elkPhotoDock'; d.className = 'no-print';
       document.body.appendChild(d);
     }
+    if ($('elkPhotoDock')) bindGrab($('elkPhotoDock'));
     if (!$('elkPhotoSheet')) {
       var s = document.createElement('div'); s.id = 'elkPhotoSheet'; s.className = 'no-print';
       document.body.appendChild(s);
     }
+  }
+
+  function syncUnderBtn() {
+    var bar = $('elkPhotoBar');
+    if (!bar) return;
+    var r = bar.getBoundingClientRect();
+    var under = r.top < 74 && r.bottom > 74;
+    if (under !== bar.classList.contains('elk-under-btn')) bar.classList.toggle('elk-under-btn', under);
   }
 
   function hideAll() {
@@ -303,15 +350,16 @@
             '<button class="elk-ph-bup" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
             '<button class="elk-ph-bup ghost" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
           '</div>' +
-          (info ? '<div class="elk-ph-bthumb"><img src="" alt="" onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">' +
+          (info ? '<div class="elk-ph-bimg"><img src="" alt="" onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')"></div>' +
             '<div class="elk-ph-btb"><button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
-            '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف</button></div></div>' : '');
+            '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف الصورة</button></div>' : '');
         if (info) {
           dbGet(k).then(function (rec) {
-            var im = bar.querySelector('.elk-ph-bthumb img');
+            var im = bar.querySelector('.elk-ph-bimg img');
             if (im && rec && rec.data) im.src = rec.data;
           });
         }
+        syncUnderBtn();
         return;
       }
 
@@ -322,6 +370,8 @@
       var bar2 = $('elkPhotoBar'); if (bar2) { bar2.style.display = 'none'; }
       var dk = $('elkPhotoDock');
       if (!dk) return;
+      applyPanelW();
+      bindGrab(dk);
       dk.style.display = 'block';
 
       if (!c) {
@@ -329,7 +379,8 @@
         dk.className = 'elk-ph-dock empty';
         dk.innerHTML = '<div class="elk-ph-h">صورة الفورمة الورقية</div>' +
           '<div class="elk-ph-empty">اكتب كود العينة في شريط السجل فوق التبويب، وبعدها علّق صورة الفورمة بتاعة ' +
-          esc(TAB_LABEL[t] || t) + '.</div>';
+          esc(TAB_LABEL[t] || t) + '.</div>' +
+          '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>';
         return;
       }
       if (!info) {
@@ -338,7 +389,8 @@
         dk.innerHTML = '<div class="elk-ph-h">صورة الفورمة — ' + esc(TAB_LABEL[t] || t) + '</div>' +
           '<div class="elk-ph-empty">مفيش صورة معلّقة بالعينة <b>' + esc(c) + '</b> على التبويب ده.</div>' +
           '<button class="elk-ph-up" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
-          '<button class="elk-ph-up ghost" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>';
+          '<button class="elk-ph-up ghost" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
+          '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>';
         return;
       }
       if (dockState() === 'min') {
@@ -353,6 +405,7 @@
         '<button onclick="ELKPHOTO.dock(\'min\')" title="تصغير">تصغير</button></div>' +
         '<div class="elk-ph-code">العينة ' + esc(c) + '</div>' +
         '<div class="elk-ph-img"><img src="" alt=""></div>' +
+        '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>' +
         '<div class="elk-ph-foot">' +
         '<button class="wide" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
         '<button class="wide" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
@@ -372,14 +425,17 @@
 
   var CSS = [
     /* لوحة الكمبيوتر */
-    '.elk-ph-dock{position:fixed;left:12px;bottom:44px;z-index:9985;width:330px;max-height:calc(100vh - 150px);background:#fff;border:1px solid #cfdcee;border-radius:12px;box-shadow:0 10px 30px rgba(20,35,60,.18);display:flex;flex-direction:column;overflow:hidden;font-family:Cairo,sans-serif}',
-    '.elk-ph-dock.empty{width:270px;padding:0 12px 12px}',
+    '.elk-ph-dock{position:fixed;left:0;top:48px;bottom:0;z-index:9985;width:var(--elk-ph-w,440px);background:#fff;border-right:1px solid #cfdcee;box-shadow:6px 0 18px rgba(20,35,60,.10);display:flex;flex-direction:column;overflow:hidden;font-family:Cairo,sans-serif}',
+    '.elk-ph-dock.empty{padding:0 12px 12px}',
+    '.elk-ph-grab{position:absolute;top:0;bottom:0;right:0;width:10px;cursor:col-resize;background:transparent;z-index:3}',
+    '.elk-ph-grab:hover{background:rgba(58,90,140,.14)}',
+    '.elk-ph-grab:after{content:"";position:absolute;top:50%;right:3px;transform:translateY(-50%);width:3px;height:46px;border-radius:3px;background:#c3d2e6}',
     '.elk-ph-dock.min{width:auto;padding:6px}',
     '.elk-ph-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;background:#eef3fb;border-bottom:1px solid #cfdcee;font-size:.8rem;color:#2f4b75;font-weight:800}',
     '.elk-ph-h button{background:#fff;color:#2f4b75;border:1px solid #cfdcee;border-radius:6px;padding:3px 9px;font:700 .72rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-code{font-size:.7rem;color:#8b93a1;padding:5px 11px 0;direction:ltr;text-align:right}',
-    '.elk-ph-img{overflow:auto;padding:7px}',
-    '.elk-ph-img img{width:100%;border-radius:8px;display:block;cursor:zoom-in;border:1px solid #e3e9f2}',
+    '.elk-ph-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;background:#f4f7fb}',
+    '.elk-ph-img img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;border-radius:8px;cursor:zoom-in;border:1px solid #e3e9f2;background:#fff}',
     '.elk-ph-foot{display:flex;flex-wrap:wrap;gap:6px;padding:7px 9px;border-top:1px solid #e8eef7}',
     '.elk-ph-foot button{flex:1 1 40%;background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:6px;font:700 .74rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-foot button.danger{background:#fff;color:#b42318;border-color:#f3c2c2}',
@@ -388,20 +444,21 @@
     '.elk-ph-up{width:100%;background:#3a5a8c;color:#fff;border:none;border-radius:8px;padding:9px;font:700 .8rem Cairo,sans-serif;cursor:pointer;margin-top:6px}',
     '.elk-ph-up.ghost{background:#fff;color:#3a5a8c;border:1px solid #cfdcee}',
     '.elk-ph-mini{background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:8px;padding:8px 12px;font:700 .78rem Cairo,sans-serif;cursor:pointer}',
-    '@media(min-width:981px){body.elk-photo-dock #mainContent{padding-left:352px!important;box-sizing:border-box!important}body.elk-photo-dock #mainContent>*{max-width:100%}}',
-    '@media(min-width:981px) and (max-width:1399px){body.elk-photo-dock #mainContent{padding-left:312px!important}.elk-ph-dock{width:290px}.elk-ph-dock.empty{width:250px}}',
+    '@media(min-width:981px){body.elk-photo-dock #mainContent{padding-left:calc(var(--elk-ph-w,440px) + 24px)!important;box-sizing:border-box!important}body.elk-photo-dock #mainContent>*{max-width:100%}}',
+    '@media(max-width:1399px){body.elk-photo-dock{--elk-ph-w:380px}}',
     /* موبايل */
     '#elkPhotoFab{display:none!important}',
-    '.elk-ph-bar{background:#f5f8fd;border:1px solid #cfdcee;border-right:4px solid #3a5a8c;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-family:Cairo,sans-serif}',
+    '.elk-ph-bar{background:#f5f8fd;border:1px solid #cfdcee;border-right:4px solid #3a5a8c;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-family:Cairo,sans-serif;scroll-margin-top:86px}',
     '.elk-ph-bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:#2f4b75;margin-bottom:8px}',
+    '.elk-ph-bar.elk-under-btn .elk-ph-bh{padding-right:112px}',
     '.elk-ph-bcode{direction:ltr;background:#fff;border:1px solid #cfdcee;border-radius:6px;padding:1px 8px;font-weight:800}',
     '.elk-ph-bnote{font-size:.74rem;color:#b05a00;line-height:1.7;margin-bottom:8px}',
     '.elk-ph-brow{display:flex;gap:8px;flex-wrap:wrap}',
     '.elk-ph-bup{flex:1 1 45%;min-height:42px;background:#3a5a8c;color:#fff;border:none;border-radius:8px;padding:10px;font:700 .8rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-bup.ghost{background:#fff;color:#3a5a8c;border:1px solid #cfdcee}',
-    '.elk-ph-bthumb{display:flex;gap:10px;align-items:flex-start;margin-top:10px}',
-    '.elk-ph-bthumb img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid #cfdcee;cursor:zoom-in;background:#fff}',
-    '.elk-ph-btb{display:flex;flex-direction:column;gap:6px}',
+    '.elk-ph-bimg{width:100%;height:42vh;min-height:230px;max-height:60vh;margin-top:8px;background:#f4f7fb;border:1px solid #cfdcee;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}',
+    '.elk-ph-bimg img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;background:#fff}',
+    '.elk-ph-btb{display:flex;gap:6px;margin-top:8px}',
     '.elk-ph-btb button{background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:8px 12px;font:700 .76rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-btb button.danger{background:#fff;color:#b42318;border-color:#f3c2c2}',
     'body.dark-mode .elk-ph-bar{background:#252b36;border-color:#3d4556;border-right-color:#cfe0fb}',
@@ -462,6 +519,7 @@
       };
     }
     window.addEventListener('resize', function () { render(); });
+    window.addEventListener('scroll', syncUnderBtn, { passive: true });
     setInterval(function () {
       var t = tab(), c = code();
       if (t !== window.__elkPhLastTab || c !== window.__elkPhLastCode) {
