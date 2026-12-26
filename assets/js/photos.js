@@ -26,12 +26,31 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
+  function cleanCode(v) {
+    v = String(v == null ? '' : v).trim();
+    return (v === '\u2014' || v === '-' || v === '') ? '' : v;
+  }
   function code() {
-    var g = $('gpi_sampleId');
-    var v = g ? String(g.value || '').trim() : '';
+    /* 1) الشريط اللي محمد شايفه في التبويب الحالي (سجل العينات) */
+    var t = tab(), sec = t ? $('section' + t) : null;
+    var sc = (sec || document).querySelector('.sr-strip-code');
+    var v = sc ? cleanCode(sc.textContent) : '';
     if (v) return v;
-    var ids = ['sampleId', 'proctor_sampleId', 'd4318_sampleId', 'd2216_sampleId', 'cbr_sampleId', 'tx_D422_sample'];
-    for (var i = 0; i < ids.length; i++) { var e = $(ids[i]); if (e && String(e.value || '').trim()) return String(e.value).trim(); }
+    /* 2) الخانة العامة المخفية */
+    var g = $('gpi_sampleId');
+    v = g ? cleanCode(g.value) : '';
+    if (v) return v;
+    /* 3) خانة كود العينة جوه التبويب نفسه */
+    var ids = ['sampleId', 'proctor_sampleId', 'd4318_sampleId', 'd2216_sampleId', 'cbr_sampleId',
+      'tx_D422_sample', 'tx_D854_sample', 'tx_SandCone_sample', 'ds_sample', 'tx_D2166_sample'];
+    for (var i = 0; i < ids.length; i++) { var e = $(ids[i]); if (e) { v = cleanCode(e.value); if (v) return v; } }
+    /* 4) أي شريط ظاهر على الشاشة */
+    var all = document.querySelectorAll('.sr-strip-code');
+    for (var j = 0; j < all.length; j++) {
+      var el = all[j];
+      if (!el.offsetParent) continue;
+      v = cleanCode(el.textContent); if (v) return v;
+    }
     return '';
   }
   function tab() {
@@ -131,7 +150,9 @@
     if (!inp) {
       inp = document.createElement('input');
       inp.type = 'file'; inp.id = 'elkPhotoInput'; inp.accept = 'image/*';
-      inp.style.display = 'none';
+      /* مخفي بالعين بس مش display:none — سفاري على الآيفون بيرفض يفتح الكاميرا/الملفات من input مخفي */
+      inp.setAttribute('aria-hidden', 'true');
+      inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
       inp.addEventListener('change', onPick);
       document.body.appendChild(inp);
     }
@@ -237,16 +258,6 @@
       var d = document.createElement('div'); d.id = 'elkPhotoDock'; d.className = 'no-print';
       document.body.appendChild(d);
     }
-    if (!$('elkPhotoFab')) {
-      var f = document.createElement('button'); f.id = 'elkPhotoFab'; f.type = 'button'; f.className = 'no-print';
-      f.addEventListener('click', function () {
-        if (!code()) { toast('اكتب كود العينة الأول وبعدها علّق الصورة', '#b05a00'); return; }
-        if (!has(code(), tab())) { pickDefault(); return; }
-        window.__elkSheetOpen = window.__elkSheetOpen !== true;
-        render();
-      });
-      document.body.appendChild(f);
-    }
     if (!$('elkPhotoSheet')) {
       var s = document.createElement('div'); s.id = 'elkPhotoSheet'; s.className = 'no-print';
       document.body.appendChild(s);
@@ -254,7 +265,7 @@
   }
 
   function hideAll() {
-    ['elkPhotoDock', 'elkPhotoFab', 'elkPhotoSheet'].forEach(function (id) { var e = $(id); if (e) e.style.display = 'none'; });
+    ['elkPhotoDock', 'elkPhotoFab', 'elkPhotoSheet', 'elkPhotoBar'].forEach(function (id) { var e = $(id); if (e) e.style.display = 'none'; });
     document.body.classList.remove('elk-photo-dock');
   }
 
@@ -268,31 +279,37 @@
 
       if (isMobile()) {
         document.body.classList.remove('elk-photo-dock');
-        var dock = $('elkPhotoDock'); if (dock) dock.style.display = 'none';
-        var fab = $('elkPhotoFab');
-        var sheet = $('elkPhotoSheet');
-        if (fab) {
-          fab.style.display = 'flex';
-          fab.innerHTML = '<span class="elk-ph-ic"></span><span>' + (info ? 'الفورمة' : 'صوّر الفورمة') + '</span>';
+        var dock0 = $('elkPhotoDock'); if (dock0) dock0.style.display = 'none';
+        var fab0 = $('elkPhotoFab'); if (fab0) fab0.style.display = 'none';
+        var sheet0 = $('elkPhotoSheet'); if (sheet0) sheet0.style.display = 'none';
+
+        /* الزرار ثابت جوه تبويب إدخال البيانات — مش عايم على الشاشة */
+        var sec = $('section' + t);
+        if (!sec) { var b0 = $('elkPhotoBar'); if (b0) b0.style.display = 'none'; return; }
+        var bar = $('elkPhotoBar');
+        if (!bar) {
+          bar = document.createElement('div');
+          bar.id = 'elkPhotoBar'; bar.className = 'elk-ph-bar no-print';
+          document.body.appendChild(bar);
         }
-        if (!info) { if (sheet) sheet.style.display = 'none'; return; }
-        var open = window.__elkSheetOpen === true;
-        if (sheet) {
-          sheet.style.display = open ? 'flex' : 'none';
-          sheet.style.height = window.__elkSheetH || '46vh';
-          sheet.innerHTML = '<div class="elk-ph-shead"><b>صورة الفورمة — ' + esc(TAB_LABEL[t] || t) + (c ? ' · ' + esc(c) : '') + '</b>' +
-            '<div class="elk-ph-sbtns">' +
-            '<button onclick="window.__elkSheetH=(window.__elkSheetH===\'70vh\'?\'46vh\':\'70vh\');ELKPHOTO.render()">تكبير/تصغير</button>' +
-            '<button onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
-            '<button onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
-            '<button onclick="window.__elkSheetOpen=false;ELKPHOTO.render()">إغلاق</button></div></div>' +
-            '<div class="elk-ph-sbody"><img src="" alt=""></div>';
+        var strip = sec.querySelector('.sr-strip');
+        if (strip && strip.parentNode === sec) { if (bar.previousElementSibling !== strip || bar.parentNode !== sec) sec.insertBefore(bar, strip.nextSibling); }
+        else if (bar.parentNode !== sec) { sec.insertBefore(bar, sec.firstChild); }
+        bar.style.display = 'block';
+        bar.innerHTML = '<div class="elk-ph-bh"><b>صورة الفورمة الورقية — ' + esc(TAB_LABEL[t] || t) + '</b>' +
+            (c ? '<span class="elk-ph-bcode">' + esc(c) + '</span>' : '') + '</div>' +
+          (c ? '' : '<div class="elk-ph-bnote">اكتب كود العينة في شريط السجل فوق، وبعدها علّق صورة الفورمة.</div>') +
+          '<div class="elk-ph-brow">' +
+            '<button class="elk-ph-bup" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
+            '<button class="elk-ph-bup ghost" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
+          '</div>' +
+          (info ? '<div class="elk-ph-bthumb"><img src="" alt="" onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">' +
+            '<div class="elk-ph-btb"><button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
+            '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف</button></div></div>' : '');
+        if (info) {
           dbGet(k).then(function (rec) {
-            var im = sheet.querySelector('.elk-ph-sbody img');
-            if (im && rec && rec.data) {
-              im.src = rec.data;
-              im.onclick = function () { modal('صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c, rec.data); };
-            }
+            var im = bar.querySelector('.elk-ph-bthumb img');
+            if (im && rec && rec.data) im.src = rec.data;
           });
         }
         return;
@@ -371,7 +388,22 @@
     '.elk-ph-mini{background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:8px;padding:8px 12px;font:700 .78rem Cairo,sans-serif;cursor:pointer}',
     '@media(min-width:981px){body.elk-photo-dock #mainContent{padding-left:352px!important;box-sizing:border-box!important}}',
     /* موبايل */
-    '#elkPhotoFab{position:fixed;right:12px;bottom:44px;z-index:9986;align-items:center;gap:6px;background:#3a5a8c;color:#fff;border:none;border-radius:999px;padding:10px 15px;font:700 .8rem Cairo,sans-serif;box-shadow:0 8px 20px rgba(15,23,42,.3);cursor:pointer}',
+    '#elkPhotoFab{display:none!important}',
+    '.elk-ph-bar{background:#f5f8fd;border:1px solid #cfdcee;border-right:4px solid #3a5a8c;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-family:Cairo,sans-serif}',
+    '.elk-ph-bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:#2f4b75;margin-bottom:8px}',
+    '.elk-ph-bcode{direction:ltr;background:#fff;border:1px solid #cfdcee;border-radius:6px;padding:1px 8px;font-weight:800}',
+    '.elk-ph-bnote{font-size:.74rem;color:#b05a00;line-height:1.7;margin-bottom:8px}',
+    '.elk-ph-brow{display:flex;gap:8px;flex-wrap:wrap}',
+    '.elk-ph-bup{flex:1 1 45%;min-height:42px;background:#3a5a8c;color:#fff;border:none;border-radius:8px;padding:10px;font:700 .8rem Cairo,sans-serif;cursor:pointer}',
+    '.elk-ph-bup.ghost{background:#fff;color:#3a5a8c;border:1px solid #cfdcee}',
+    '.elk-ph-bthumb{display:flex;gap:10px;align-items:flex-start;margin-top:10px}',
+    '.elk-ph-bthumb img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid #cfdcee;cursor:zoom-in;background:#fff}',
+    '.elk-ph-btb{display:flex;flex-direction:column;gap:6px}',
+    '.elk-ph-btb button{background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:8px 12px;font:700 .76rem Cairo,sans-serif;cursor:pointer}',
+    '.elk-ph-btb button.danger{background:#fff;color:#b42318;border-color:#f3c2c2}',
+    'body.dark-mode .elk-ph-bar{background:#252b36;border-color:#3d4556;border-right-color:#cfe0fb}',
+    'body.dark-mode .elk-ph-bh{color:#cfe0fb}',
+    'body.dark-mode .elk-ph-bcode{background:#161a21;border-color:#566073;color:#eef0f3}',
     '.elk-ph-ic{display:inline-block;width:14px;height:11px;border:2px solid #fff;border-radius:3px;position:relative}',
     '.elk-ph-ic:before{content:"";position:absolute;left:3px;top:2px;width:5px;height:5px;border:1.6px solid #fff;border-radius:50%}',
     '#elkPhotoSheet{position:fixed;left:0;right:0;bottom:30px;z-index:9984;background:#fff;border-top:2px solid #cfdcee;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(15,23,42,.2);flex-direction:column;overflow:hidden}',

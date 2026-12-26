@@ -2352,7 +2352,7 @@ var ELKVER = (function () {
     return out;
   }
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function opts() { var o = store('elk_ver_opts') || {}; return { qr: o.qr !== false, sig: !!o.sig, stamp: !!o.stamp }; }
+  function opts() { var o = store('elk_ver_opts') || {}; return { qr: o.qr !== false, sig: !!o.sig, stamp: !!o.stamp, hdr: !!o.hdr, ftr: !!o.ftr }; }
   function setOpt(k, v) { var o = store('elk_ver_opts') || {}; o[k] = v; store('elk_ver_opts', o); }
   function imgs() { return store('elk_ver_imgs') || {}; }
   function token() {
@@ -2462,9 +2462,33 @@ var ELKVER = (function () {
     }
     if (document.readyState === 'complete') setTimeout(go, 20); else window.addEventListener('load', function () { setTimeout(go, 20); });
   }
+  /* صورة الهيدر وصورة الفوتر: تترفع زي ما هي وتتكرر في كل صفحة، مكان الهيدر والفوتر الأصليين */
+  function hfScript() {
+    var D = window.__ELKHF || {};
+    var st = document.createElement('style');
+    st.textContent = '.elkhf-hdr{display:block;width:100%;max-height:22mm;object-fit:contain;object-position:center;margin:0 0 1.5mm}'
+      + '.elkhf-ftr{display:block;width:100%;max-height:13mm;object-fit:contain;object-position:center;margin:0;position:absolute;left:0;right:0;bottom:4mm}'
+      + 'body.elkhf-on .page{padding-top:3mm!important;padding-bottom:2mm!important}'
+      + 'body.elkhf-on .page.elkhf-hasftr{padding-bottom:15mm!important}';
+    document.head.appendChild(st);
+    document.body.classList.add('elkhf-on');
+    [].forEach.call(document.querySelectorAll('.page'), function (p) {
+      [].forEach.call(p.querySelectorAll('.header,.hdr,.rpt-header,.rpt-title-bar,.accent-bar,.footer,.ff,.page-1-footer-spacer'), function (e) { e.style.display = 'none'; });
+      if (D.hdr) { var h = document.createElement('img'); h.className = 'elkhf-hdr'; h.src = D.hdr; p.insertBefore(h, p.firstChild); }
+      if (D.ftr) { var f = document.createElement('img'); f.className = 'elkhf-ftr'; f.src = D.ftr; p.appendChild(f); p.classList.add('elkhf-hasftr'); if (getComputedStyle(p).position === 'static') p.style.position = 'relative'; }
+    });
+  }
   function wrap(out, raw) {
     try {
-      var html = String(out); if (excluded(html) || /id="elkv-data"/.test(html) || /id="elklh-data"/.test(html)) return out;
+      var html = String(out); if (/id="elkv-data"/.test(html) || /id="elklh-data"/.test(html) || /id="elkhf-data"/.test(html)) return out;
+      var o0 = opts(), im0 = imgs();
+      if ((o0.hdr && im0.hdr) || (o0.ftr && im0.ftr)) {
+        var hf = '<script id="elkhf-data">window.__ELKHF=' + JSON.stringify({ hdr: o0.hdr ? (im0.hdr || '') : '', ftr: o0.ftr ? (im0.ftr || '') : '' }).replace(/</g, '\\u003c') + ';(' + hfScript.toString() + ')();<\/script>';
+        var hi = html.lastIndexOf('</body>');
+        html = hi >= 0 ? html.slice(0, hi) + hf + html.slice(hi) : html + hf;
+        out = html;
+      }
+      if (excluded(html)) return out;
       var LHs = lhGet();
       if (LHs.on && (LHs.name || LHs.logo)) { var lt = '<script id="elklh-data">window.__ELKLH=' + JSON.stringify(LHs).replace(/</g, '\\u003c') + ';(' + lhScript.toString() + ')();<\/script>', li = html.lastIndexOf('</body>'); html = li >= 0 ? html.slice(0, li) + lt + html.slice(li) : html + lt; out = html; }
       var o = opts(); if (!o.qr && !o.sig && !o.stamp) return out;
@@ -2536,7 +2560,9 @@ var ELKVER = (function () {
       + '<div class="ev-g2"><input type="text" dir="auto" id="elkLhN" placeholder="اسم المعمل" value="' + escA(lh.name) + '"><input type="text" dir="auto" id="elkLhN2" placeholder="سطر ثاني (اختياري)" value="' + escA(lh.name2) + '"></div>'
       + '<textarea dir="auto" id="elkLhD" placeholder="العنوان / الهاتف / الإيميل (سطرين)" rows="2">' + escA(lh.details) + '</textarea>'
       + '<div class="ev-up"><span class="ev-lbl">شعار المعمل</span><span class="ev-st">' + (lh.logo ? '<img src="' + lh.logo + '" alt=""><button type="button" class="ev-b ev-s" id="elkLhLx">حذف الشعار</button>' : '<small>لم يُرفع شعار</small>') + '</span><label class="ev-b ev-s ev-f">اختيار صورة<input type="file" accept="image/*" id="elkLhL" hidden></label></div></div>'
-      + '<div class="ev-sec"><h4><i>3</i>تسجيل دخول المعمل (للنشر)</h4><div class="ev-d">لازم تسجّل الدخول علشان رابط QR يفتح التقرير.</div><div id="elkverAuthSt" class="ev-info">' + (au.rt ? 'مسجّل: <bdi dir="ltr">' + escA(au.e || '') + '</bdi> <button type="button" class="ev-b ev-s" id="elkverOut" style="min-height:30px;padding:3px 10px;margin-right:8px">خروج</button>' : 'غير مسجّل') + '</div>'
+      + '<div class="ev-sec"><h4><i>3</i>صورة الهيدر وصورة الفوتر</h4><div class="ev-d">صور جاهزة تترفع زي ما هي، وتتكرر في كل صفحة من التقرير (والتقرير المجمع) في مكان الهيدر والفوتر — من غير ما تاخد مساحة زيادة أو تقصّ الجداول.</div>'
+      + row('hdr', 'إظهار صورة الهيدر في التقارير') + up('hdr', 'صورة الهيدر') + row('ftr', 'إظهار صورة الفوتر في التقارير') + up('ftr', 'صورة الفوتر') + '</div>'
+      + '<div class="ev-sec"><h4><i>4</i>تسجيل دخول المعمل (للنشر)</h4><div class="ev-d">لازم تسجّل الدخول علشان رابط QR يفتح التقرير.</div><div id="elkverAuthSt" class="ev-info">' + (au.rt ? 'مسجّل: <bdi dir="ltr">' + escA(au.e || '') + '</bdi> <button type="button" class="ev-b ev-s" id="elkverOut" style="min-height:30px;padding:3px 10px;margin-right:8px">خروج</button>' : 'غير مسجّل') + '</div>'
       + '<div class="ev-g2"><input type="text" class="ev-ltr" id="elkverE" placeholder="Email" autocomplete="username"><input type="password" class="ev-ltr" id="elkverP" placeholder="Password" autocomplete="current-password"></div>'
       + '<div class="ev-acts"><button type="button" class="ev-b" id="elkverEB">دخول</button><button type="button" class="ev-b ev-s" id="elkverGB">تسجيل الدخول بحساب Google</button></div></div>'
       + '<div class="ev-sec"><h4><i>4</i>رمز QR للعميل</h4><div id="elkQrInfo" class="ev-info"></div><div class="ev-acts"><button type="button" class="ev-b" id="elkverQrBtn">تنزيل QR كصورة</button><button type="button" class="ev-b ev-s" id="elkverCopyBtn">نسخ رابط التحقق</button><button type="button" class="ev-b ev-s" id="elkverShareBtn" style="display:none">مشاركة</button></div></div>'
