@@ -318,6 +318,8 @@
       /* كمبيوتر */
       var fab2 = $('elkPhotoFab'); if (fab2) fab2.style.display = 'none';
       var sh = $('elkPhotoSheet'); if (sh) sh.style.display = 'none';
+      /* لو الشاشة اتكبّرت من موبايل لسطح مكتب: الشريط اللي جوه التبويب يتشال، اللوحة الجانبية بس */
+      var bar2 = $('elkPhotoBar'); if (bar2) { bar2.style.display = 'none'; }
       var dk = $('elkPhotoDock');
       if (!dk) return;
       dk.style.display = 'block';
