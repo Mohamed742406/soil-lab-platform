@@ -271,6 +271,22 @@
     done: { label: 'تم الإدخال', color: '#3a5a8c' },
     rep: { label: 'تقرير صادر', color: '#2e7d4f' }
   };
+  /* علامة صورة الفورمة المعلّقة بالعينة (لكل تبويب صورة لوحده) */
+  function phChip(code) {
+    try {
+      if (!window.ELKPHOTO || !ELKPHOTO.count) return '';
+      var n = ELKPHOTO.count(code);
+      if (!n) return '';
+      return ' <span class="sr-phchip" title="صور الفورمة المعلّقة — اضغط للعرض" onclick="event.stopPropagation();ELKPHOTO.viewSample(\'' + esc(code) + '\')">صورة ' + n + '</span>';
+    } catch (e) { return ''; }
+  }
+  function phBtn(code, tab) {
+    try {
+      if (!window.ELKPHOTO || !ELKPHOTO.has) return '';
+      if (!ELKPHOTO.has(code, tab)) return '';
+      return '<button class="elk-b o" onclick="ELKPHOTO.view(\'' + esc(code) + '\',\'' + tab + '\')">صورة الفورمة</button> ';
+    } catch (e) { return ''; }
+  }
   function stChip(s) { var x = STATE[sampleState(s)]; return '<span class="sr-chip" style="color:' + x.color + ';border-color:' + x.color + '22;background:' + x.color + '14">' + x.label + '</span>'; }
   function pill(kind) {
     if (kind === 'ok') return '<span class="sr-pill ok">محسوب</span>';
@@ -491,7 +507,7 @@
 
     var trs = list.map(function (s) {
       return '<tr class="' + (s.id === openId ? 'sel' : '') + '" onclick="SAMPLES.open(\'' + s.id + '\')">' +
-        '<td><b class="sr-code">' + esc(s.code) + '</b>' + (s.id === _currentId ? ' <span class="sr-demo">مفتوحة</span>' : '') + '</td>' +
+        '<td><b class="sr-code">' + esc(s.code) + '</b>' + (s.id === _currentId ? ' <span class="sr-demo">مفتوحة</span>' : '') + phChip(s.code) + '</td>' +
         '<td>' + fmtDate(s.date) + '</td>' +
         '<td>' + esc(s.client || '—') + '<div class="sr-sub">' + esc(s.project || '') + '</div></td>' +
         '<td>' + esc((s.bh || '—') + (s.from ? ' · ' + s.from + '–' + s.to + ' م' : '')) + '</td>' +
@@ -547,7 +563,7 @@
   function cardsHtml(list) {
     return '<div class="sr-cards">' + (list.map(function (s) {
       return '<div class="sr-card" onclick="SAMPLES.open(\'' + s.id + '\')">' +
-        '<div class="sr-card-h"><b class="sr-code">' + esc(s.code) + '</b>' + stChip(s) + '</div>' +
+        '<div class="sr-card-h"><b class="sr-code">' + esc(s.code) + '</b>' + phChip(s.code) + stChip(s) + '</div>' +
         '<div class="sr-card-r"><span>' + fmtDate(s.date) + '</span><span>' + esc(s.client || '—') + ' · ' + esc(s.project || '') + '</span></div>' +
         '<div class="sr-card-r"><span>' + esc((s.bh || '—') + (s.from ? ' · ' + s.from + '–' + s.to + ' م' : '')) + '</span><span>' + esc(s.type || '') + '</span></div>' +
         '<div class="sr-card-t">' + testsPills(s) + '</div>' +
@@ -562,7 +578,7 @@
     var rows = TESTS.filter(function (t) { return testIn(s, t[0]); }).map(function (t) {
       var st = testState(s, t[0]), rec = (s.f || {})[t[0]];
       var when = rec ? '<div class="sr-sub">' + fmtTime(rec.u) + ' · ' + (rec.n || 0) + ' خانة</div>' : '';
-      var act = '<button class="elk-b o" onclick="SAMPLES.openTest(\'' + s.id + '\',\'' + t[0] + '\')">' + (rec ? 'فتح القراءات' : 'بدء الإدخال') + '</button>' +
+      var act = phBtn(s.code, t[0]) + '<button class="elk-b o" onclick="SAMPLES.openTest(\'' + s.id + '\',\'' + t[0] + '\')">' + (rec ? 'فتح القراءات' : 'بدء الإدخال') + '</button>' +
         (rec ? ' <button class="elk-b o danger" onclick="SAMPLES.clearTest(\'' + s.id + '\',\'' + t[0] + '\')">مسح</button>' : '');
       return '<tr><td>' + t[1] + '</td><td class="sr-std">' + t[2] + '</td><td>' + pill(st) + when + '</td><td class="sr-act">' + act + '</td></tr>';
     }).join('');

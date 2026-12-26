@@ -269,6 +269,9 @@
                title="إدارة الحفظ التلقائي — localStorage">
                  Auto-Save
             </button>
+            <button onclick="typeof ELKLINK!=='undefined' && ELKLINK.sync()" class="elk-sync-btn" title="يسحب الأرقام من التبويبات اللي فيها البيانات (Gs من D854، نسب التدرج، MDD و OMC) ويحدّث التبويبات التانية">
+                 مزامنة بين التبويبات
+            </button>
             <input type="file" id="jsonFileInput" accept=".json" style="display:none" onchange="loadJSONFile(event)">
         </div>
     </div>
@@ -1834,6 +1837,21 @@
                         <span class="text-sm text-gray-600">منحنى التشبع 100% — Zero Air Voids (S=100%)</span>
                     </div>
                 </div>
+            </div>
+
+            <!-- قيم منحنى التشبع على الشاشة — للعين بس، مش بتطبع -->
+            <div class="section-card p-6 mb-6" id="zavBox" style="display:none">
+                <div class="zav-head">
+                    <h3>قيم منحنى التشبع — أقصى كثافة جافة عند كل نسبة مية</h3>
+                    <span style="font-size:.74rem;color:#8b93a1">شاشة الإدخال فقط — مش بتطلع في التقرير المطبوع</span>
+                </div>
+                <div id="zavNote">—</div>
+                <div class="overflow-x-auto">
+                    <table id="zavTable"></table>
+                </div>
+                <p style="font-size:.72rem;color:#8b93a1;margin-top:8px;line-height:1.7">
+                    ρd(تشبع) = ρw ÷ (w/100 + 1/Gs) — كل الفراغات مية ومفيش هوا. أي نقطة تحت الخط دي معناها إن فيها هوا، وأي نقطة على الخط معناها تشبع كامل.
+                </p>
             </div>
 
         </div>
@@ -4871,5 +4889,7 @@
    </div><!-- /mainContent -->
    </div><!-- /appLayout -->
 <script src="assets/js/samples.js"></script>
+<script src="assets/js/links.js"></script>
+<script src="assets/js/photos.js"></script>
 </body>
 </html>

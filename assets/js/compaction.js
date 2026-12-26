@@ -534,28 +534,23 @@ function switchProctorStandard(type) {
                 document.getElementById('correctedCurveLegend').style.display = 'none';
             }
 
-            // Generate Zero Air Voids curve (Eq 8)
+            // Zero Air Voids curve (Eq 8) — خط التشبع مرسوم من Gs: نقطة لكل نسبة مية
+            //   ρd(تشبع) = ρw / (w/100 + 1/Gs)   مع ρw = 1 g/cm³
             const zavData = [];
             const allYValues = [...chartData.map(d => d.y)];
             if (proctorResults.correctedPoints) {
                 allYValues.push(...proctorResults.correctedPoints.map(d => d.y));
             }
-            const minY = Math.min(...allYValues) * 0.95;
-            const maxY = Math.max(...allYValues) * 1.05;
-            
-            for (let yVal = maxY; yVal >= minY; yVal -= (maxY - minY) / 20) {
-                let gamma_d, wsat;
-                if (unitSystem === 'kN_m3') {
-                    gamma_d = yVal;
-                } else if (unitSystem === 'g_cm3') {
-                    gamma_d = yVal * 9.8066;
-                } else {
-                    gamma_d = yVal * 0.0098066;
-                }
-                wsat = ((gamma_w * Gs / gamma_d) - 1) * 100;
-                if (wsat > 0 && wsat < 50) {
-                    zavData.push({ x: wsat, y: yVal });
-                }
+            const minY = Math.min(...allYValues) * 0.90;
+            const maxY = Math.max(...allYValues) * 1.10;
+            const xsAll = chartData.map(d => d.x);
+            const wLo = Math.max(0.5, Math.min(...xsAll) - 3);
+            const wHi = Math.max(...xsAll) + 5;
+            const zavFactor = unitSystem === 'kN_m3' ? 9.8066 : (unitSystem === 'g_cm3' ? 1 : 1000);
+            for (let w = wLo; w <= wHi + 1e-9; w += 0.5) {
+                const rd = 1 / ((w / 100) + (1 / Gs));      // g/cm³
+                const y = rd * zavFactor;
+                if (y >= minY && y <= maxY) zavData.push({ x: w, y: y });
             }
             proctorChart.data.datasets[2].data = zavData;
 
@@ -589,6 +584,9 @@ function switchProctorStandard(type) {
             }
 
             proctorChart.update();
+
+            // جدول قيم التشبع على الشاشة (نفس أرقام الخط المرسوم)
+            try { if (window.ELKLINK && ELKLINK.renderZav) ELKLINK.renderZav(); } catch (e) {}
 
             // Generate JSON
             generateProctorJSON();
@@ -915,25 +913,7 @@ function switchProctorStandard(type) {
                       method==='B' ? 'B — قالب 4 بوصة / 3/8 in' :
                                      'C — قالب 6 بوصة / 3/4 in';
 
-  // ── ZAV table data from proctorResults ───────────────────────
-  let zavRows = '';
-  if (typeof proctorResults !== 'undefined' && proctorResults.points && proctorResults.points.length > 0) {
-    const GsVal = parseFloat(Gs) || 2.65;
-    proctorResults.points.forEach((pt, idx) => {
-      const w  = parseFloat(pt.w)           || 0;
-      const rd = parseFloat(pt.rho_d_gcm3)  || 0;
-      const rdZav = w > 0 ? (GsVal / (1 + GsVal * w / 100)).toFixed(3) : '—';
-      const bg = idx%2===0 ? '#fff' : '#f7f8fa';
-      zavRows += `<tr style="background:${bg};">
-        <td style="border:1px solid #ddd;padding:2px 4px;text-align:center;">${idx+1}</td>
-        <td style="border:1px solid #ddd;padding:2px 4px;text-align:center;font-weight:600;">${w.toFixed(1)}</td>
-        <td style="border:1px solid #ddd;padding:2px 4px;text-align:center;font-weight:600;">${rd > 0 ? rd.toFixed(3) : '—'}</td>
-        <td style="border:1px solid #ddd;padding:2px 4px;text-align:center;color:#166534;">${rdZav}</td>
-      </tr>`;
-    });
-  } else {
-    zavRows = `<tr><td colspan="4" style="text-align:center;color:#94a3b8;font-size:7pt;padding:6px;">— لا توجد نقاط —</td></tr>`;
-  }
+  // جدول قيم التشبع شغله على شاشة الإدخال بس (تبويب الدمك) — مش بيطلع في التقرير
 
   // ════════════════════════════════════════════════════════════
   //  BUILD REPORT HTML — Professional A4 Bilingual Design
@@ -1054,23 +1034,20 @@ body{font-family:'Inter',Arial,sans-serif;font-size:7pt;color:#1a1a2e;background
 
 /* ── CURVE + ZAV LAYOUT ── */
 .curve-wrap{
-  display:grid;grid-template-columns:1fr 160px;gap:5px;
+  display:grid;grid-template-columns:1fr;gap:5px;
   border:1px solid #dde2ed;padding:4px;margin:2px 0;
 }
+.curve-wrap.single .curve-img-box{height:196px;}
 .curve-img-box{
   border:1px solid #dde2ed;border-radius:4px;overflow:hidden;
   background:#f8f9fc;height:155px;
 }
-.zav-panel{}
-.zav-title{
-  font-size:7pt;font-weight:700;color:#fff;
-  background:linear-gradient(90deg,#166534,#16a34a);
-  padding:3px 7px;border-radius:4px 4px 0 0;margin-bottom:0;
-  display:flex;align-items:center;gap:4px;
+.legend-row{
+  display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;
+  border:1px solid #dde2ed;border-radius:4px;background:#f8f9fc;
+  padding:4px 8px;margin:3px 0 2px;
 }
-.zav-tbl{width:100%;border-collapse:collapse;font-size:6.5pt;}
-.zav-tbl th{background:#dcfce7;color:#166534;padding:3px 4px;border:1px solid #bbf7d0;text-align:center;font-weight:700;}
-.zav-tbl td{border:1px solid #d1fae5;padding:3px 4px;text-align:center;}
+.legend-row .leg-item{margin:0;}
 .legend-box{margin-top:6px;}
 .leg-item{display:flex;align-items:center;gap:5px;font-size:6.5pt;margin-bottom:3px;color:#374151;}
 .leg-line{height:2px;width:18px;flex-shrink:0;}
@@ -1238,49 +1215,29 @@ body{font-family:'Inter',Arial,sans-serif;font-size:7pt;color:#1a1a2e;background
 
 <!-- ⑤  CURVE + ZAV TABLE -->
 <div class="sec"><span class="sec-num">⑤</span><span class="sec-ar">Compaction Curve &amp; Zero Air Voids Curve (ZAV)</span><span class="sec-en">Gs = ${Gs}</span></div>
-<div class="curve-wrap">
+<div class="curve-wrap single">
 
-  <!-- Chart image -->
+  <!-- Chart image — منحنى الدمك وخط التشبع -->
   <div class="curve-img-box">${chartHtml}</div>
+</div>
 
-  <!-- ZAV table + legend -->
-  <div class="zav-panel">
-    <div class="zav-title">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      ZAV Curve (S = 100%)
-    </div>
-    <table class="zav-tbl">
-      <thead><tr>
-        <th>#</th>
-        <th>w (%)</th>
-        <th>ρd<br><span style="font-weight:400;font-size:6pt;">Measured</span></th>
-        <th>ρd,zav<br><span style="font-weight:400;font-size:6pt;">Computed</span></th>
-      </tr></thead>
-      <tbody>${zavRows}</tbody>
-    </table>
-    <div style="font-size:5.5pt;color:#166534;background:#f0fdf4;padding:3px 5px;border:1px solid #bbf7d0;margin-top:2px;border-radius:0 0 4px 4px;">
-      ρd,ZAV = Gs·γw / (1 + Gs·w/100) &nbsp;|&nbsp; Eq.8 D1557
-    </div>
-
-    <div class="legend-box">
-      <div class="leg-item">
-        <div class="leg-dot" style="background:#ea580c;"></div>
-        <span>Measured Compaction Points</span>
-      </div>
-      <div class="leg-item">
-        <div class="leg-line" style="background:#3b82f6;"></div>
-        <span>Compaction Curve</span>
-      </div>
-      <div class="leg-item">
-        <div class="leg-line" style="background:repeating-linear-gradient(90deg,#16a34a 0,#16a34a 4px,transparent 4px,transparent 7px);"></div>
-        <span>ZAV Curve (S = 100%)</span>
-      </div>
-      ${hasCorr ? `<div class="leg-item">
-        <div class="leg-line" style="background:repeating-linear-gradient(90deg,#9333ea 0,#9333ea 4px,transparent 4px,transparent 7px);"></div>
-        <span>D4718 Corrected Curve</span>
-      </div>` : ''}
-    </div>
+<div class="legend-row">
+  <div class="leg-item">
+    <div class="leg-dot" style="background:#ea580c;"></div>
+    <span>Measured Compaction Points</span>
   </div>
+  <div class="leg-item">
+    <div class="leg-line" style="background:#3b82f6;"></div>
+    <span>Compaction Curve</span>
+  </div>
+  <div class="leg-item">
+    <div class="leg-line" style="background:repeating-linear-gradient(90deg,#16a34a 0,#16a34a 4px,transparent 4px,transparent 7px);"></div>
+    <span>ZAV Curve (S = 100%) — Gs = ${Gs}</span>
+  </div>
+  ${hasCorr ? `<div class="leg-item">
+    <div class="leg-line" style="background:repeating-linear-gradient(90deg,#9333ea 0,#9333ea 4px,transparent 4px,transparent 7px);"></div>
+    <span>D4718 Corrected Curve</span>
+  </div>` : ''}
 </div>
 
 <!-- ⑥  RESULTS -->
