@@ -2659,7 +2659,7 @@ var ELKCT = (function () {
     id: 'elkTheme',
     beforeUpdate: function (ch) {
       var T = th(); if (!T) return;
-      try { var sc = ch.config.options && ch.config.options.scales || {};
+      try { var sc = (ch.config._config && ch.config._config.options && ch.config._config.options.scales) || ch.config.options && ch.config.options.scales || {};
         Object.keys(sc).forEach(function (k) { var q = sc[k]; if (!q || typeof q !== 'object') return;
           if (q.grid && typeof q.grid === 'object') q.grid.color = T.grid;
           if (q.ticks && typeof q.ticks === 'object' && q.ticks.font && typeof q.ticks.font === 'object') q.ticks.font.family = T.font; });

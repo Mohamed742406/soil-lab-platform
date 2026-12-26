@@ -132,7 +132,7 @@
     var isDark = document.body.classList.contains('dark-mode');
     try { if (window.Chart) { var tc = isDark ? '#e8e2d4' : '#222', gc = isDark ? 'rgba(232,226,212,.18)' : 'rgba(0,0,0,.1)'; Chart.defaults.color = tc; Chart.defaults.borderColor = gc;
       var ins = Chart.instances ? (Array.isArray(Chart.instances) ? Chart.instances : Object.keys(Chart.instances).map(function (k) { return Chart.instances[k]; })) : [];
-      ins.forEach(function (c) { var o = c.options || {}; var cur0 = o.scales && o.scales.x && o.scales.x.ticks && o.scales.x.ticks.color; if (cur0 === tc && (!c.__lastDark === !isDark)) return; c.__lastDark = isDark; var sc = o.scales || {}; Object.keys(sc).forEach(function (k) { var a = sc[k]; a.ticks = a.ticks || {}; a.ticks.color = tc; a.grid = a.grid || {}; a.grid.color = gc; if (a.title) a.title.color = tc; });
+      ins.forEach(function (c) { var o = (c.config && c.config._config && c.config._config.options) || c.options || {}; var cur0 = o.scales && o.scales.x && o.scales.x.ticks && o.scales.x.ticks.color; if (cur0 === tc && (!c.__lastDark === !isDark)) return; c.__lastDark = isDark; var sc = o.scales || {}; Object.keys(sc).forEach(function (k) { var a = sc[k]; a.ticks = a.ticks || {}; a.ticks.color = tc; a.grid = a.grid || {}; a.grid.color = gc; if (a.title) a.title.color = tc; });
         if (o.plugins && o.plugins.legend) { o.plugins.legend.labels = o.plugins.legend.labels || {}; o.plugins.legend.labels.color = tc; } if (o.plugins && o.plugins.title) o.plugins.title.color = tc; c.update('none'); }); } } catch (e) {}
   }
   setInterval(function () { if (document.body) chartFix(); }, 1500);

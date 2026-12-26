@@ -167,6 +167,17 @@
     }
 
     asSetStatus('✅ تم الاستعادة', '#3b82f6');
+
+    // علامة منخل الفصل تتحدّث بعد الاستعادة كمان (القيم بترجع من الحفظ من غير حدث تغيير)
+    try {
+      if (typeof updateSeparatorDisplay === 'function') updateSeparatorDisplay();
+      var sep2El2 = document.getElementById('separator2Sieve');
+      var sep2Disp2 = document.getElementById('selectedSeparator2Display');
+      if (sep2El2 && sep2Disp2 && sep2El2.options[sep2El2.selectedIndex]) {
+        sep2Disp2.textContent = sep2El2.options[sep2El2.selectedIndex].text;
+      }
+      if (typeof updateFinalTable === 'function') updateFinalTable();
+    } catch (e) { console.warn('AutoSave separator refresh', e); }
   }
 
   // ── check if autosave exists on load ────────────────────────────
