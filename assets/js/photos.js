@@ -423,43 +423,20 @@
     a.href = url;
     a.style.display = 'block';
   }
-  function currentSrc() {
-    var im = document.querySelector('.elk-ph-bimg img');
-    var v = im ? (im.getAttribute('src') || '') : '';
-    return v.indexOf('data:') === 0 ? v : '';
+  /* ── فتح الصورة في تاب متصفح لوحده (صفحة photo.html بنفس الأصل) ── */
+  function photoPageUrl(c, t) {
+    return 'photo.html?c=' + encodeURIComponent(c) + '&t=' + encodeURIComponent(t);
   }
-  /* صفحة HTML فيها الصورة — بتتعمل في نفس لحظة الضغط */
-  function imagePage(title, src) {
-    var html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>' + esc(title) + '</title>' +
-      '<style>html,body{margin:0;padding:0;background:#fff}' +
-      'img{display:block;width:auto;max-width:none;height:auto}</style></head>' +
-      '<body><img src="' + src + '" alt=""></body></html>';
-    try { return URL.createObjectURL(new Blob([html], { type: 'text/html' })); } catch (e) { return ''; }
+  function tabFallback(url) {
+    var a = $('elkPhTabLink');
+    if (!a) return;
+    a.href = url;
+    a.style.display = 'block';
   }
   function openTab(c, t) {
     c = c || code(); t = t || tab();
     if (!c || !t) return;
-    var ttl = 'صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c;
-    var src = currentSrc();
-
-    if (!src) {
-      /* الصورة لسه ما اتحمّلتش في الكارت — نجيبها من التخزين (مش مثالي للموبايل) */
-      dbGet(key(c, t)).then(function (rec) {
-        if (!rec || !rec.data) { toast('مفيش صورة محفوظة للعينة دي', '#b05a00'); return; }
-        var u = imagePage(ttl, rec.data);
-        if (!u) { toast('مش قادر أجهّز الصورة', '#b05a00'); return; }
-        var w2 = null;
-        try { w2 = window.open(u, '_blank'); } catch (e) { w2 = null; }
-        if (!w2) { tabFallback(u); toast('المتصفح منع التاب — استخدم الرابط تحت الصورة', '#b05a00'); }
-      });
-      return;
-    }
-
-    /* المسار الأساسي: بلوب صفحة HTML — نافذة تتفتح في نفس لحظة الضغط */
-    var url = imagePage(ttl, src);
-    if (!url) { toast('مش قادر أجهّز الصورة', '#b05a00'); return; }
+    var url = photoPageUrl(c, t);
     var w = null;
     try { w = window.open(url, '_blank'); } catch (e) { w = null; }
     if (!w) {
@@ -624,6 +601,12 @@
     }
     return b;
   }
+  function splitBtnHtml() {
+    return '<button class="elk-ph-split" onclick="ELKPHOTO.split()">' + (splitOn() ? 'إلغاء التقسيم' : 'تقسيم الشاشة') + '</button>';
+  }
+  function splitRowHtml() {
+    return '<div class="elk-ph-btb">' + splitBtnHtml() + '</div>';
+  }
   function browHtml() {
     return '<div class="elk-ph-brow">' +
       '<button class="elk-ph-bup" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
@@ -643,9 +626,10 @@
       });
 
       var b = barNode();
-      if (TABS.indexOf(t) < 0) { b.style.display = 'none'; return; }
+      if (TABS.indexOf(t) < 0) { b.style.display = 'none'; document.body.classList.add('elk-no-photo-bar'); applySplit(); return; }
       var sec = $('section' + t);
-      if (!sec) { b.style.display = 'none'; return; }
+      if (!sec) { b.style.display = 'none'; document.body.classList.add('elk-no-photo-bar'); applySplit(); return; }
+      document.body.classList.remove('elk-no-photo-bar');
 
       var strip = sec.querySelector('.sr-strip');
       if (strip && strip.parentNode === sec) {
@@ -666,16 +650,17 @@
 
       if (!c) {
         b.innerHTML = head +
-          '<div class="elk-ph-bnote">اكتب كود العينة في شريط السجل فوق، وبعدها علّق صورة الفورمة.</div>' + browHtml();
+          '<div class="elk-ph-bnote">اكتب كود العينة في شريط السجل فوق، وبعدها علّق صورة الفورمة.</div>' + browHtml() + splitRowHtml();
         return;
       }
       if (!info) {
-        b.innerHTML = head + browHtml();
+        b.innerHTML = head + browHtml() + splitRowHtml();
         return;
       }
       b.innerHTML = head + browHtml() +
         '<div class="elk-ph-bimg' + (fold ? ' off' : '') + '"><img src="" alt="" draggable="false"></div>' +
-        '<div class="elk-ph-btb"><button class="elk-ph-tab" onclick="ELKPHOTO.openTab(\'' + esc(c) + '\',\'' + t + '\')">افتح في تاب</button>' +
+        '<div class="elk-ph-btb">' + splitBtnHtml() +
+        '<button class="elk-ph-tab" onclick="ELKPHOTO.openTab(\'' + esc(c) + '\',\'' + t + '\')">افتح في تاب</button>' +
         '<button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
         '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">مسح الصورة</button></div>' +
         '<a id="elkPhTabLink" class="elk-ph-tablink" target="_blank" rel="noopener" style="display:none">المتصفح منع فتح التاب — اضغط هنا لفتح الصورة في تاب جديد</a>';
@@ -688,10 +673,96 @@
         im.src = rec.data;
         attachInlineZoom(box, im, tapOpen);
       });
+      applySplit();
     } catch (e) {}
   }
 
   /* صورة الفورمة جوه التبويب نفسه بس (اللوحة/الزرار) — مفيش زرار في شريط بيانات العينة */
+
+  /* ══════════════════════════════════════════════════════════════════
+     تقسيم الشاشة: الصورة في نص والحقول في النص التاني + فاصل بيتسحب
+     ══════════════════════════════════════════════════════════════════ */
+  var SPLIT_ON = 'elk_split_on', SPLIT_W = 'elk_split_w', SPLIT_H = 'elk_split_h';
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function splitOn() { return lsGet(SPLIT_ON, '0') === '1'; }
+  function splitW() { var v = parseFloat(lsGet(SPLIT_W, '45')); return isNaN(v) ? 45 : Math.min(70, Math.max(28, v)); }
+  function splitH() { var v = parseFloat(lsGet(SPLIT_H, '42')); return isNaN(v) ? 42 : Math.min(70, Math.max(26, v)); }
+
+  function splitBarNode() {
+    var b = $('elkSplitBar');
+    if (b) return b;
+    b = document.createElement('div');
+    b.id = 'elkSplitBar';
+    b.className = 'no-print';
+    b.innerHTML = '<span></span>';
+    document.body.appendChild(b);
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      try { b.setPointerCapture(e.pointerId); } catch (_) {}
+      var mob = window.matchMedia('(max-width: 768px)').matches;
+      var start = mob ? splitH() : splitW();
+      var p0 = mob ? e.clientY : e.clientX;
+      var H = window.innerHeight || 1, W = window.innerWidth || 1;
+      function mv(ev) {
+        var d = (mob ? ev.clientY : ev.clientX) - p0;
+        var v = start + (mob ? (d / H) * 100 : (d / W) * 100);
+        v = Math.min(70, Math.max(mob ? 26 : 28, v));
+        lsSet(mob ? SPLIT_H : SPLIT_W, String(v));
+        applySplit();
+      }
+      function up() {
+        document.removeEventListener('pointermove', mv);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+      }
+      document.addEventListener('pointermove', mv);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    return b;
+  }
+
+  function applySplit() {
+    var on = splitOn();
+    document.body.classList.toggle('elk-split-on', on);
+    var root = document.documentElement;
+    root.style.setProperty('--elk-split-w', String(splitW()));
+    root.style.setProperty('--elk-split-h', String(splitH()));
+    var pb = $('elkPageBar');
+    root.style.setProperty('--elk-pb-h', ((pb ? pb.offsetHeight : 56) || 56) + 'px');
+    var bar = splitBarNode();
+    bar.style.display = on ? 'block' : 'none';
+    var btn = document.querySelector('.elk-ph-split');
+    if (btn) btn.textContent = on ? 'إلغاء التقسيم' : 'تقسيم الشاشة';
+  }
+
+  function toggleSplit() {
+    lsSet(SPLIT_ON, splitOn() ? '0' : '1');
+    applySplit();
+    setTimeout(applySplit, 80);
+  }
+
+  /* الكيبورد ميغطيش الحقل اللي بيتكتب فيه */
+  document.addEventListener('focusin', function (e) {
+    if (!splitOn()) return;
+    var t = e.target;
+    if (!t || !/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    setTimeout(function () {
+      try {
+        var bar = $('elkSplitBar');
+        var top = bar ? bar.getBoundingClientRect().bottom + 12 : 12;
+        var r = t.getBoundingClientRect();
+        var bottomLimit = window.innerHeight - 12;
+        if (r.top < top || r.bottom > bottomLimit) {
+          var dy = r.top - top - 24;
+          window.scrollBy({ top: dy, behavior: 'smooth' });
+        }
+      } catch (err) { try { t.scrollIntoView(); } catch (e2) {} }
+    }, 320);
+  });
+
+  window.addEventListener('resize', function () { if (splitOn()) setTimeout(applySplit, 120); });
 
   var CSS = [
     /* لوحة الكمبيوتر */
@@ -758,6 +829,32 @@
     '.elk-pv-hint{color:#9aa6bd;font-size:.7rem;text-align:center;padding:6px 10px 10px}',
     'body.elk-pv-open{overflow:hidden!important}',
     '@media print{.elk-pv{display:none!important}}',
+    '.elk-ph-btb button.elk-ph-split{background:#eef3fb;color:#2f4b75;border-color:#3a5a8c;font-weight:800}',
+    /* ══ وضع تقسيم الشاشة ══ */
+    '#elkSplitBar{display:none;position:fixed;z-index:262;background:#3a5a8c;touch-action:none}',
+    '#elkSplitBar span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,.85)}',
+    'body.elk-split-on #elkBanner{display:none!important}',
+    'body.elk-split-on #elkPageBar{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:265!important;margin:0!important;border-radius:0!important}',
+    'body.elk-split-on #elkPhotoBar{position:fixed!important;z-index:260;background:#fff;margin:0!important;border-radius:0!important;display:flex!important;flex-direction:column;gap:6px;padding:8px 10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.18)}',
+    'body.elk-split-on #elkPhotoBar .elk-ph-bh,body.elk-split-on #elkPhotoBar .elk-ph-brow,body.elk-split-on #elkPhotoBar .elk-ph-btb,body.elk-split-on #elkPhotoBar .elk-ph-bnote{flex:0 0 auto;margin-top:0;margin-bottom:0}',
+    'body.elk-split-on #elkPhotoBar .elk-ph-bimg{flex:1 1 auto;height:auto!important;max-height:none!important;min-height:60px;margin-top:0}',
+    'body.dark-mode.elk-split-on #elkPhotoBar{background:#212631}',
+    'body.elk-split-on #elkPhotoBar .elk-ph-btb{gap:4px}',
+    'body.elk-split-on #elkPhotoBar .elk-ph-btb button{flex:1 1 auto;font-size:.66rem;padding:6px 5px;min-height:32px;line-height:1.15;white-space:nowrap}',
+    'body.elk-split-on #elkPhotoBar .elk-ph-brow button{min-height:32px;font-size:.72rem;padding:6px}',
+    '@media(min-width:769px){',
+    ' body.elk-split-on #elkPhotoBar{top:var(--elk-pb-h,56px);left:0;right:auto;bottom:36px;width:calc(var(--elk-split-w,45) * 1%)}',
+    ' body.elk-split-on #elkSplitBar{top:var(--elk-pb-h,56px);bottom:36px;left:calc(var(--elk-split-w,45) * 1%);width:14px;cursor:col-resize}',
+    ' body.elk-split-on #elkSplitBar span{width:4px;height:36px}',
+    ' body.elk-split-on #mainContent{padding-top:calc(var(--elk-pb-h,56px) + 10px)!important;padding-left:calc(var(--elk-split-w,45) * 1% + 24px)!important;padding-right:14px!important}',
+    ' body.elk-split-on.elk-no-photo-bar #mainContent{padding-top:calc(var(--elk-pb-h,56px) + 10px)!important;padding-left:14px!important}',
+    '}',
+    '@media(max-width:768px){',
+    ' body.elk-split-on #elkPhotoBar{top:var(--elk-pb-h,56px);left:0;right:0;bottom:auto;height:calc(var(--elk-split-h,42) * 1vh)}',
+    ' body.elk-split-on #elkSplitBar{left:0;right:0;top:calc(var(--elk-pb-h,56px) + var(--elk-split-h,42) * 1vh);height:14px;cursor:row-resize}',
+    ' body.elk-split-on #mainContent{padding-top:calc(var(--elk-pb-h,56px) + var(--elk-split-h,42) * 1vh + 24px)!important;padding-left:8px!important;padding-right:8px!important}',
+    ' body.elk-split-on.elk-no-photo-bar #mainContent{padding-top:calc(var(--elk-pb-h,56px) + 10px)!important}',
+    '}',
     'body.dark-mode .elk-ph-bar{background:#252b36;border-color:#3d4556;border-right-color:#cfe0fb}',
     'body.dark-mode .elk-ph-bh{color:#cfe0fb}',
     'body.dark-mode .elk-ph-bcode{background:#161a21;border-color:#566073;color:#eef0f3}',
@@ -797,6 +894,7 @@
     injectCss();
     ensureNodes();
     render();
+    applySplit();
 
     /* مع تبديل التبويب أو تغيير كود العينة */
     document.addEventListener('change', function (e) {
@@ -831,6 +929,7 @@
     pickDefault: pickDefault,
     view: view,
     openTab: openTab,
+    split: toggleSplit,
     viewSample: viewSample,
     del: del,
     dock: function () { render(); },

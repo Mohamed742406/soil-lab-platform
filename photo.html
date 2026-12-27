@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>صورة الفورمة — منظومة القصبي</title>
+<style>
+  html,body{margin:0;padding:0;background:#fff;font-family:'Cairo',system-ui,sans-serif}
+  img{display:block;width:auto;max-width:none;height:auto}
+  .msg{padding:18px;font-size:15px;color:#2f4b75;line-height:1.8}
+  .msg b{display:block;margin-bottom:6px}
+</style>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+  var DB = 'elk_draft_photos', STORE = 'ph';
+  var q = new URLSearchParams(location.search);
+  var c = q.get('c') || '', t = q.get('t') || '';
+  function msg(title, text) {
+    document.body.innerHTML = '<div class="msg"><b>' + title + '</b>' + text + '</div>';
+  }
+  if (!c || !t) { msg('مفيش صورة محددة', 'افتح الصورة من كارت صورة الفورمة جوه المنصة.'); return; }
+  var r;
+  try { r = indexedDB.open(DB, 1); } catch (e) { msg('المتصفح مش مساعد', 'مش قادر أوصل لصور الفورمة على الجهاز ده.'); return; }
+  r.onupgradeneeded = function () { try { r.result.createObjectStore(STORE); } catch (e) {} };
+  r.onerror = function () { msg('مش قادر أفتح صور الفورمة', 'جرّب تفتحها من المنصة تاني.'); };
+  r.onsuccess = function () {
+    var db = r.result, rec = null;
+    try {
+      var g = db.transaction(STORE, 'readonly').objectStore(STORE).get(c + '|' + t);
+      g.onsuccess = function () { rec = g.result; show(); };
+      g.onerror = function () { msg('مش قادر أقرا الصورة', ''); };
+    } catch (e) { msg('مش قادر أقرا الصورة', ''); }
+    function show() {
+      if (!rec || !rec.data) {
+        msg('الصورة مش موجودة', 'الصورة محفوظة على الجهاز اللي رفعتها منه بس. ارفعها من المنصة على الجهاز ده الأول.');
+        return;
+      }
+      var label = { D6913: 'التدرج D6913', D422: 'الهيدروميتر D7928', D4318: 'أتربرج D4318', SoilClass: 'التصنيف D2487',
+        D1557: 'الدمك D1557', D2216: 'المحتوى المائي D2216', D854: 'الكثافة النوعية D854',
+        CBR: 'CBR D1883', SandCone: 'الساند كون D1556', D3080: 'القص المباشر D3080' }[t] || t;
+      document.title = 'صورة الفورمة — ' + label + ' · العينة ' + c;
+      var im = new Image();
+      im.alt = 'صورة الفورمة — ' + label + ' — ' + c;
+      im.src = rec.data;
+      document.body.appendChild(im);
+    }
+  };
+})();
+</script>
+</body>
+</html>
