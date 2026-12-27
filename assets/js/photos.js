@@ -423,41 +423,49 @@
     a.href = url;
     a.style.display = 'block';
   }
+  function currentSrc() {
+    var im = document.querySelector('.elk-ph-bimg img');
+    var v = im ? (im.getAttribute('src') || '') : '';
+    return v.indexOf('data:') === 0 ? v : '';
+  }
+  /* صفحة HTML فيها الصورة — بتتعمل في نفس لحظة الضغط */
+  function imagePage(title, src) {
+    var html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>' + esc(title) + '</title>' +
+      '<style>html,body{margin:0;padding:0;background:#fff}' +
+      'img{display:block;width:auto;max-width:none;height:auto}</style></head>' +
+      '<body><img src="' + src + '" alt=""></body></html>';
+    try { return URL.createObjectURL(new Blob([html], { type: 'text/html' })); } catch (e) { return ''; }
+  }
   function openTab(c, t) {
     c = c || code(); t = t || tab();
     if (!c || !t) return;
-    /* نافذة بتتفتح في نفس لحظة الضغط عشان المتصفح ما يمنعهاش */
+    var ttl = 'صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c;
+    var src = currentSrc();
+
+    if (!src) {
+      /* الصورة لسه ما اتحمّلتش في الكارت — نجيبها من التخزين (مش مثالي للموبايل) */
+      dbGet(key(c, t)).then(function (rec) {
+        if (!rec || !rec.data) { toast('مفيش صورة محفوظة للعينة دي', '#b05a00'); return; }
+        var u = imagePage(ttl, rec.data);
+        if (!u) { toast('مش قادر أجهّز الصورة', '#b05a00'); return; }
+        var w2 = null;
+        try { w2 = window.open(u, '_blank'); } catch (e) { w2 = null; }
+        if (!w2) { tabFallback(u); toast('المتصفح منع التاب — استخدم الرابط تحت الصورة', '#b05a00'); }
+      });
+      return;
+    }
+
+    /* المسار الأساسي: بلوب صفحة HTML — نافذة تتفتح في نفس لحظة الضغط */
+    var url = imagePage(ttl, src);
+    if (!url) { toast('مش قادر أجهّز الصورة', '#b05a00'); return; }
     var w = null;
-    try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
-    dbGet(key(c, t)).then(function (rec) {
-      if (!rec || !rec.data) {
-        if (w && !w.closed) { try { w.close(); } catch (e) {} }
-        toast('مفيش صورة محفوظة للعينة دي', '#b05a00');
-        return;
-      }
-      var blob = dataUrlToBlob(rec.data);
-      var url = blob ? URL.createObjectURL(blob) : rec.data;
-      if (w && !w.closed) {
-        try {
-          var ttl = 'صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c;
-          var html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
-            '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-            '<title>' + esc(ttl) + '</title>' +
-            '<style>html,body{margin:0;padding:0;background:#fff}' +
-            'img{display:block;width:auto;max-width:none;height:auto}</style></head>' +
-            '<body><img src="' + url + '" alt=""></body></html>';
-          w.document.open();
-          w.document.write(html);
-          w.document.close();
-          w.focus();
-          return;
-        } catch (e) {
-          try { w.location.href = url; w.focus(); return; } catch (e2) {}
-        }
-      }
+    try { w = window.open(url, '_blank'); } catch (e) { w = null; }
+    if (!w) {
       tabFallback(url);
       toast('المتصفح منع التاب — استخدم الرابط تحت الصورة', '#b05a00');
-    });
+    }
   }
 
   /* ── الزوم في مكانه على الصورة اللي جوه الكارت ── */
