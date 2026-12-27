@@ -404,6 +404,62 @@
 
   function modal(title, src) { pvOpen(title, src); }
 
+  /* ── فتح الصورة في تاب متصفح لوحده بالحجم الكامل ── */
+  function dataUrlToBlob(u) {
+    try {
+      var m = /^data:([^;,]+)?(;base64)?,/.exec(u);
+      if (!m) return null;
+      var mime = m[1] || 'image/jpeg';
+      var body = u.slice(m[0].length);
+      var bin = m[2] ? atob(body) : decodeURIComponent(body);
+      var arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    } catch (e) { return null; }
+  }
+  function tabFallback(url) {
+    var a = $('elkPhTabLink');
+    if (!a) return;
+    a.href = url;
+    a.style.display = 'block';
+  }
+  function openTab(c, t) {
+    c = c || code(); t = t || tab();
+    if (!c || !t) return;
+    /* نافذة بتتفتح في نفس لحظة الضغط عشان المتصفح ما يمنعهاش */
+    var w = null;
+    try { w = window.open('about:blank', '_blank'); } catch (e) { w = null; }
+    dbGet(key(c, t)).then(function (rec) {
+      if (!rec || !rec.data) {
+        if (w && !w.closed) { try { w.close(); } catch (e) {} }
+        toast('مفيش صورة محفوظة للعينة دي', '#b05a00');
+        return;
+      }
+      var blob = dataUrlToBlob(rec.data);
+      var url = blob ? URL.createObjectURL(blob) : rec.data;
+      if (w && !w.closed) {
+        try {
+          var ttl = 'صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c;
+          var html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+            '<title>' + esc(ttl) + '</title>' +
+            '<style>html,body{margin:0;padding:0;background:#fff}' +
+            'img{display:block;width:auto;max-width:none;height:auto}</style></head>' +
+            '<body><img src="' + url + '" alt=""></body></html>';
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+          w.focus();
+          return;
+        } catch (e) {
+          try { w.location.href = url; w.focus(); return; } catch (e2) {}
+        }
+      }
+      tabFallback(url);
+      toast('المتصفح منع التاب — استخدم الرابط تحت الصورة', '#b05a00');
+    });
+  }
+
   /* ── الزوم في مكانه على الصورة اللي جوه الكارت ── */
   function attachInlineZoom(box, img, onOpen) {
     if (!box || !img || box.__elkZoom) return;
@@ -426,10 +482,15 @@
     badge.title = 'إرجاع الصورة لحجمها';
     badge.addEventListener('click', function (e) { e.stopPropagation(); z.reset(); });
     box.appendChild(badge);
+    var tapTimer = null;
     img.addEventListener('click', function () {
       if (z.moved()) return;
       if (z.state().s > 1.02) return;
-      if (onOpen) onOpen();
+      if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; return; }   /* دبل تاتش = زوم */
+      tapTimer = setTimeout(function () {
+        tapTimer = null;
+        if (onOpen) onOpen();
+      }, 330);
     });
   }
 
@@ -463,13 +524,13 @@
   function del(c, t) {
     c = c || code(); t = t || tab();
     if (!c || !t) return;
-    if (!confirm('حذف صورة فورمة ' + (TAB_LABEL[t] || t) + ' للعينة ' + c + '؟')) return;
+    if (!confirm('مسح صورة الفورمة (' + (TAB_LABEL[t] || t) + ') للعينة ' + c + '؟ مش هتقدر ترجعها بعد المسح.')) return;
     dbDel(key(c, t)).then(function () {
       var o = idx(); delete o[key(c, t)]; idxSet(o);
       var mm = $('elkPhotoModal'); if (mm) mm.remove();
       render();
       try { if (window.SAMPLES && SAMPLES.render) SAMPLES.render(); } catch (e) {}
-      toast('اتحذفت صورة ' + (TAB_LABEL[t] || t), '#3a5a8c');
+      toast('اتمسحت صورة ' + (TAB_LABEL[t] || t), '#3a5a8c');
     });
   }
 
@@ -606,15 +667,18 @@
       }
       b.innerHTML = head + browHtml() +
         '<div class="elk-ph-bimg' + (fold ? ' off' : '') + '"><img src="" alt="" draggable="false"></div>' +
-        '<div class="elk-ph-btb"><button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
-        '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف الصورة</button></div>';
+        '<div class="elk-ph-btb"><button class="elk-ph-tab" onclick="ELKPHOTO.openTab(\'' + esc(c) + '\',\'' + t + '\')">افتح في تاب</button>' +
+        '<button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
+        '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">مسح الصورة</button></div>' +
+        '<a id="elkPhTabLink" class="elk-ph-tablink" target="_blank" rel="noopener" style="display:none">المتصفح منع فتح التاب — اضغط هنا لفتح الصورة في تاب جديد</a>';
       dbGet(k).then(function (rec) {
         var box = b.querySelector('.elk-ph-bimg');
         var im = box ? box.querySelector('img') : null;
         if (!im || !rec || !rec.data) return;
-        im.onload = function () { attachInlineZoom(box, im, function () { view(c, t); }); };
+        var tapOpen = function () { openTab(c, t); };
+        im.onload = function () { attachInlineZoom(box, im, tapOpen); };
         im.src = rec.data;
-        attachInlineZoom(box, im, function () { view(c, t); });
+        attachInlineZoom(box, im, tapOpen);
       });
     } catch (e) {}
   }
@@ -667,6 +731,9 @@
     '.elk-ph-btb{display:flex;gap:6px;margin-top:6px}',
     '.elk-ph-btb button{flex:1 1 auto;background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:7px 12px;font:700 .76rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-btb button.danger{background:#fff;color:#b42318;border-color:#f3c2c2}',
+    '.elk-ph-btb button.elk-ph-tab{background:#3a5a8c;color:#fff;border-color:#3a5a8c}',
+    '.elk-ph-tablink{display:block;margin-top:6px;font:700 .74rem Cairo,sans-serif;color:#3a5a8c;text-decoration:underline}',
+    '@media(min-width:620px) and (max-width:980px){.elk-ph-bimg{height:200px;max-height:200px}}',
     '@media(min-width:981px){.elk-ph-bimg{height:250px;max-height:250px}}',
     /* العارض الكبير */
     '.elk-pv{position:fixed;inset:0;z-index:2147482600;background:rgba(8,12,20,.96);display:none;flex-direction:column;font-family:Cairo,sans-serif;direction:rtl}',
@@ -755,6 +822,7 @@
     pick: pick,
     pickDefault: pickDefault,
     view: view,
+    openTab: openTab,
     viewSample: viewSample,
     del: del,
     dock: function () { render(); },
