@@ -1,7 +1,8 @@
 /* Mobile layout (<=768px). Desktop untouched. */
-#elkMenuBtn,#elkNavBack{display:none}
+#elkNavBack{display:none}
+#elkMenuBtn{display:none!important}
 @media(max-width:768px){
- html,body{max-width:100%;overflow-x:hidden}
+ html,body{max-width:100%;overflow-x:clip}
  #appLayout{display:block!important;min-height:0!important}
  #sidebarNav{position:fixed!important;top:0!important;bottom:0!important;right:0!important;left:auto!important;height:100vh!important;min-height:0!important;width:min(84vw,310px)!important;min-width:0!important;z-index:2147481000!important;transform:translateX(105%);transition:transform .25s ease;overflow-y:auto!important;-webkit-overflow-scrolling:touch;box-shadow:none;padding-bottom:60px}
  body.elk-nav-open #sidebarNav{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.25)}
@@ -12,8 +13,6 @@
  #sidebarNav #collapseBtn{display:none!important}
  #elkNavBack{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147480900;opacity:0;pointer-events:none;transition:opacity .25s}
  body.elk-nav-open #elkNavBack{opacity:1;pointer-events:auto}
- #elkMenuBtn{display:flex;align-items:center;gap:6px;position:fixed;top:10px;right:10px;z-index:2147480800;background:#2f4b75;color:#fff;border:1px solid #fff;border-radius:10px;padding:8px 12px;font:700 .9rem Cairo,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)}
- body.elk-nav-open #elkMenuBtn{display:none}
  #mainContent{width:100%!important;max-width:100%!important;padding:10px 8px 96px!important;box-sizing:border-box}
  main{width:100%!important;max-width:100%!important;box-sizing:border-box}
  #mainContent *{max-width:100%;box-sizing:border-box}
@@ -45,3 +44,30 @@
  .chart-container{position:relative!important;height:340px!important;min-height:340px!important;width:100%!important}
  .chart-container canvas{width:100%!important;height:100%!important}
 }
+
+/* ══ شريط الصفحة: زر إخفاء / إظهار القائمة الجانبية ══ */
+#elkPageBar{position:sticky;top:0;z-index:150;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+ background:#2f4b75;color:#fff;padding:8px 12px;margin:0 0 12px;border-radius:10px;
+ box-shadow:0 3px 10px rgba(0,0,0,.18);font-family:'Cairo',sans-serif}
+#elkSideToggle{display:inline-flex;align-items:center;gap:9px;background:#fff;color:#2f4b75;
+ border:1px solid #cfdcee;border-radius:8px;padding:8px 14px;font:800 .84rem 'Cairo',sans-serif;
+ cursor:pointer;min-height:40px;line-height:1}
+#elkSideToggle:before{content:"";display:inline-block;width:16px;height:2px;background:#2f4b75;
+ box-shadow:0 5px 0 #2f4b75,0 -5px 0 #2f4b75}
+#elkPageBarTitle{font-size:.82rem;font-weight:700;color:#eaf1fb}
+html.elk-side-early #sidebarNav,body.elk-side-hidden #sidebarNav{display:none!important}
+body.elk-side-hidden #appLayout{min-height:calc(100vh - 64px)}
+#elkDrawerClose{display:none}
+body.dark-mode #elkPageBar{background:#212631;border:1px solid #3d4556}
+body.dark-mode #elkPageBarTitle{color:#e3e9f2}
+body.dark-mode #elkSideToggle{background:#2a303c;color:#e3e9f2;border-color:#566073}
+body.dark-mode #elkSideToggle:before{background:#e3e9f2;box-shadow:0 5px 0 #e3e9f2,0 -5px 0 #e3e9f2}
+@media(max-width:768px){
+ #elkPageBar{margin:0 0 10px;border-radius:8px;padding:8px 10px}
+ #elkSideToggle{min-height:44px;font-size:.88rem}
+ #elkPageBarTitle{font-size:.78rem}
+ #elkDrawerClose{display:block;width:100%;background:#fff;color:#2f4b75;border:none;
+  border-bottom:1px solid #cfdcee;padding:12px 14px;font:800 .9rem 'Cairo',sans-serif;cursor:pointer;text-align:right}
+ body.dark-mode #elkDrawerClose{background:#2a303c;color:#e3e9f2;border-bottom-color:#566073}
+}
+@media print{#elkPageBar{display:none!important}.no-print{display:none!important}}

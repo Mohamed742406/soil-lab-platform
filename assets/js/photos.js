@@ -196,16 +196,241 @@
   function tabsWithPhoto(c) { return countFor(c).tabs; }
 
   /* ── الصورة المكبرة ── */
-  function modal(title, src) {
-    var m = $('elkPhotoModal');
-    if (!m) {
-      m = document.createElement('div'); m.id = 'elkPhotoModal'; m.className = 'elk-ph-modal no-print';
-      m.addEventListener('click', function (e) { if (e.target === m) m.remove(); });
-      document.body.appendChild(m);
+  /* ══════════════════════════════════════════════════════════════════
+     زووم الصورة — بيشتغل في مكانه جوه الكارت وفي العارض الكبير
+     • إصبعين (pinch) / عجلة الماوس / دبل كليك + سحب للتحرك
+     • الصورة ما بتخرجش بره حدود الكارت (overflow:hidden)
+     ══════════════════════════════════════════════════════════════════ */
+  function zoomer(stage, img, opts) {
+    opts = opts || {};
+    var mode = opts.mode || 'center';          /* center: العارض — topleft: الكارت */
+    var MAX = opts.max || 8;
+    var st = { s: 1, tx: 0, ty: 0 };
+    var pts = new Map(), pinch = null, pan = null, moved = false, lastTap = 0, lastPt = null;
+
+    function frame(e) {
+      var r = stage.getBoundingClientRect();
+      return mode === 'center'
+        ? { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 }
+        : { x: e.clientX - r.left, y: e.clientY - r.top };
     }
-    m.innerHTML = '<div class="elk-ph-mbox"><div class="elk-ph-mhead"><b>' + esc(title) + '</b>' +
-      '<button onclick="document.getElementById(\'elkPhotoModal\').remove()">إغلاق</button></div>' +
-      '<div class="elk-ph-mbody"><img src="' + src + '" alt=""></div></div>';
+    function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy) || 1; }
+    function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+    function clamp() {
+      var bw = img.offsetWidth || 1, bh = img.offsetHeight || 1;
+      var sw = stage.clientWidth, sh = stage.clientHeight;
+      var ex = bw * st.s, ey = bh * st.s;
+      if (mode === 'center') {
+        var mx = Math.max(0, (ex - sw) / 2), my = Math.max(0, (ey - sh) / 2);
+        st.tx = Math.min(mx, Math.max(-mx, st.tx));
+        st.ty = Math.min(my, Math.max(-my, st.ty));
+      } else {
+        st.tx = Math.min(0, Math.max(sw - ex, st.tx));
+        st.ty = Math.min(0, Math.max(sh - ey, st.ty));
+      }
+    }
+    function apply() {
+      clamp();
+      img.style.transform = 'translate(' + st.tx.toFixed(2) + 'px,' + st.ty.toFixed(2) + 'px) scale(' + st.s.toFixed(3) + ')';
+      stage.classList.toggle('zoomed', st.s > 1.02);
+      if (opts.onChange) opts.onChange(st.s);
+    }
+    function zoomTo(s, px, py) {
+      s = Math.min(MAX, Math.max(1, s));
+      var k = s / st.s;
+      st.tx = px - (px - st.tx) * k;
+      st.ty = py - (py - st.ty) * k;
+      st.s = s;
+      apply();
+    }
+    function reset() { st.s = 1; st.tx = 0; st.ty = 0; apply(); }
+
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+      pts.set(e.pointerId, frame(e));
+      moved = false;
+      if (pts.size === 1) {
+        pan = { p: frame(e), t: { x: st.tx, y: st.ty } };
+        pinch = null;
+      } else if (pts.size === 2) {
+        var a = [];
+        pts.forEach(function (v) { a.push(v); });
+        pinch = { d: dist(a[0], a[1]), s: st.s, m: mid(a[0], a[1]), t: { x: st.tx, y: st.ty } };
+        pan = null; moved = true;
+      }
+    });
+
+    stage.addEventListener('pointermove', function (e) {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, frame(e));
+      if (pinch && pts.size >= 2) {
+        var a = [];
+        pts.forEach(function (v) { a.push(v); });
+        var d = dist(a[0], a[1]), m = mid(a[0], a[1]);
+        var s = Math.min(MAX, Math.max(1, pinch.s * (d / pinch.d)));
+        var k = s / pinch.s;
+        st.s = s;
+        st.tx = m.x - (pinch.m.x - pinch.t.x) * k;
+        st.ty = m.y - (pinch.m.y - pinch.t.y) * k;
+        apply(); moved = true;
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (pan && pts.size === 1 && st.s > 1.02) {
+        var p = frame(e);
+        var dx = p.x - pan.p.x, dy = p.y - pan.p.y;
+        if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+        st.tx = pan.t.x + dx;
+        st.ty = pan.t.y + dy;
+        apply();
+        if (e.cancelable) e.preventDefault();
+      }
+    });
+
+    function endPointer(e) {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (pts.size === 0) pan = null;
+      try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+
+    /* منع تمرير الصفحة وقت الزوم بإصبعين */
+    stage.addEventListener('touchmove', function (e) {
+      if (pts.size >= 2 && e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    /* دبل كليك / دبل تاتش */
+    stage.addEventListener('click', function (e) {
+      var p = frame(e), now = Date.now();
+      if (now - lastTap < 330 && lastPt && Math.abs(p.x - lastPt.x) < 40 && Math.abs(p.y - lastPt.y) < 40) {
+        lastTap = 0;
+        if (st.s > 1.05) reset(); else zoomTo(Math.min(MAX, 2.8), p.x, p.y);
+        return;
+      }
+      lastTap = now; lastPt = p;
+    });
+
+    if (opts.wheel) {
+      stage.addEventListener('wheel', function (e) {
+        if (e.cancelable) e.preventDefault();
+        var p = frame(e);
+        zoomTo(st.s * Math.exp(-e.deltaY * 0.0022), p.x, p.y);
+      }, { passive: false });
+    } else if (opts.wheelSmart) {
+      /* في الكارت: العجلة تكبّر، ولو هنصغّر أقل من الحجم الأصلي تسيب الصفحة تتمرر */
+      stage.addEventListener('wheel', function (e) {
+        if (e.ctrlKey) { if (e.cancelable) e.preventDefault(); return; }
+        var zoomOut = e.deltaY > 0;
+        if (zoomOut && st.s <= 1.001) return;            /* سيب تمرير الصفحة */
+        if (e.cancelable) e.preventDefault();
+        var p = frame(e);
+        zoomTo(st.s * Math.exp(-e.deltaY * 0.0016), p.x, p.y);
+      }, { passive: false });
+    }
+
+    return {
+      reset: reset,
+      zoomTo: zoomTo,
+      state: function () { return st; },
+      moved: function () { return moved; },
+      apply: apply
+    };
+  }
+
+  /* ── العارض الكبير ── */
+  function pvNode() {
+    var v = $('elkPhotoViewer');
+    if (v) return v;
+    v = document.createElement('div');
+    v.id = 'elkPhotoViewer';
+    v.className = 'elk-pv no-print';
+    v.setAttribute('role', 'dialog');
+    v.innerHTML =
+      '<div class="elk-pv-bar">' +
+        '<b id="elkPvTitle">صورة الفورمة</b>' +
+        '<span id="elkPvPct" class="elk-pv-pct">100%</span>' +
+        '<span class="elk-pv-acts">' +
+          '<button type="button" data-pv="out" title="تصغير">−</button>' +
+          '<button type="button" data-pv="in" title="تكبير">+</button>' +
+          '<button type="button" data-pv="fit" title="إرجاع للحجم الأصلي">الحجم الأصلي</button>' +
+          '<button type="button" data-pv="close" class="elk-pv-x">إغلاق ✕</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="elk-pv-stage" id="elkPvStage"><img id="elkPvImg" alt="" draggable="false"></div>' +
+      '<div class="elk-pv-hint">إصبعين أو عجلة الماوس للزوم · اسحب للتحرك · دبل كليك يكبّر ويرجّع</div>';
+    document.body.appendChild(v);
+    v.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-pv]') : null;
+      if (!b) return;
+      var a = b.getAttribute('data-pv');
+      if (a === 'close') pvClose();
+      else if (a === 'fit') v.__zoom && v.__zoom.reset();
+      else if (a === 'in') v.__zoom && v.__zoom.zoomTo(v.__zoom.state().s * 1.6, 0, 0);
+      else if (a === 'out') v.__zoom && v.__zoom.zoomTo(v.__zoom.state().s / 1.6, 0, 0);
+    });
+    return v;
+  }
+
+  function pvOpen(title, src) {
+    var v = pvNode();
+    var img = $('elkPvImg');
+    $('elkPvTitle').textContent = title || 'صورة الفورمة';
+    img.style.transform = '';
+    img.src = src;
+    if (!v.__zoom) {
+      v.__zoom = zoomer($('elkPvStage'), img, {
+        mode: 'center', max: 8, wheel: true,
+        onChange: function (s) { var p = $('elkPvPct'); if (p) p.textContent = Math.round(s * 100) + '%'; }
+      });
+    }
+    v.classList.add('on');
+    document.body.classList.add('elk-pv-open');
+    v.__zoom.reset();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.keyCode === 27) pvClose();
+  });
+
+  function pvClose() {
+    var v = $('elkPhotoViewer');
+    if (v) v.classList.remove('on');
+    document.body.classList.remove('elk-pv-open');
+  }
+
+  function modal(title, src) { pvOpen(title, src); }
+
+  /* ── الزوم في مكانه على الصورة اللي جوه الكارت ── */
+  function attachInlineZoom(box, img, onOpen) {
+    if (!box || !img || box.__elkZoom) return;
+    box.__elkZoom = 1;
+    var z = zoomer(box, img, {
+      mode: 'topleft', max: 8, wheelSmart: true,
+      onChange: function (s) {
+        var pct = box.querySelector('.elk-ph-zpct');
+        if (pct) {
+          pct.textContent = Math.round(s * 100) + '%';
+          pct.classList.toggle('on', s > 1.02);
+        }
+      }
+    });
+    box.__elkZoomer = z;
+    var badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'elk-ph-zpct';
+    badge.textContent = '100%';
+    badge.title = 'إرجاع الصورة لحجمها';
+    badge.addEventListener('click', function (e) { e.stopPropagation(); z.reset(); });
+    box.appendChild(badge);
+    img.addEventListener('click', function () {
+      if (z.moved()) return;
+      if (z.state().s > 1.02) return;
+      if (onOpen) onOpen();
+    });
   }
 
   function view(c, t) {
@@ -294,6 +519,7 @@
   function ensureNodes() {
     if (!$('elkPhotoDock')) {
       var d = document.createElement('div'); d.id = 'elkPhotoDock'; d.className = 'no-print';
+      d.style.display = 'none';
       document.body.appendChild(d);
     }
     if ($('elkPhotoDock')) bindGrab($('elkPhotoDock'));
@@ -316,107 +542,79 @@
     document.body.classList.remove('elk-photo-dock');
   }
 
+  /* ══ شريط صورة الفورمة — جوه صفحة الاختبار نفسها، بيتحرك مع الصفحة ══ */
+  var FOLD_KEY = 'elk_photo_fold';
+  function folded() { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } }
+  function setFold(v) { try { localStorage.setItem(FOLD_KEY, v ? '1' : '0'); } catch (e) {} }
+
+  function barNode() {
+    var b = $('elkPhotoBar');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'elkPhotoBar'; b.className = 'elk-ph-bar no-print';
+    }
+    return b;
+  }
+  function browHtml() {
+    return '<div class="elk-ph-brow">' +
+      '<button class="elk-ph-bup" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
+      '<button class="elk-ph-bup ghost" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
+      '</div>';
+  }
+
   function render() {
     try {
-      ensureNodes();
+      injectCss();
       var t = tab(), c = code();
-      if (TABS.indexOf(t) < 0) { hideAll(); return; }
+
+      /* مفيش لوحة عايمة ولا صورة مثبّتة — كل حاجة جوه التبويب */
+      document.body.classList.remove('elk-photo-dock');
+      ['elkPhotoDock', 'elkPhotoFab', 'elkPhotoSheet'].forEach(function (id) {
+        var e = $(id); if (e) e.style.display = 'none';
+      });
+
+      var b = barNode();
+      if (TABS.indexOf(t) < 0) { b.style.display = 'none'; return; }
+      var sec = $('section' + t);
+      if (!sec) { b.style.display = 'none'; return; }
+
+      var strip = sec.querySelector('.sr-strip');
+      if (strip && strip.parentNode === sec) {
+        if (b.parentNode !== sec || b.previousElementSibling !== strip) sec.insertBefore(b, strip.nextSibling);
+      } else if (b.parentNode !== sec) {
+        sec.insertBefore(b, sec.firstChild);
+      }
+      b.style.display = 'block';
+
       var k = c ? key(c, t) : '';
       var info = c ? idx()[k] : null;
+      var fold = folded();
 
-      if (isMobile()) {
-        document.body.classList.remove('elk-photo-dock');
-        var dock0 = $('elkPhotoDock'); if (dock0) dock0.style.display = 'none';
-        var fab0 = $('elkPhotoFab'); if (fab0) fab0.style.display = 'none';
-        var sheet0 = $('elkPhotoSheet'); if (sheet0) sheet0.style.display = 'none';
-
-        /* الزرار ثابت جوه تبويب إدخال البيانات — مش عايم على الشاشة */
-        var sec = $('section' + t);
-        if (!sec) { var b0 = $('elkPhotoBar'); if (b0) b0.style.display = 'none'; return; }
-        var bar = $('elkPhotoBar');
-        if (!bar) {
-          bar = document.createElement('div');
-          bar.id = 'elkPhotoBar'; bar.className = 'elk-ph-bar no-print';
-          document.body.appendChild(bar);
-        }
-        var strip = sec.querySelector('.sr-strip');
-        if (strip && strip.parentNode === sec) { if (bar.previousElementSibling !== strip || bar.parentNode !== sec) sec.insertBefore(bar, strip.nextSibling); }
-        else if (bar.parentNode !== sec) { sec.insertBefore(bar, sec.firstChild); }
-        bar.style.display = 'block';
-        bar.innerHTML = '<div class="elk-ph-bh"><b>صورة الفورمة الورقية — ' + esc(TAB_LABEL[t] || t) + '</b>' +
-            (c ? '<span class="elk-ph-bcode">' + esc(c) + '</span>' : '') + '</div>' +
-          (c ? '' : '<div class="elk-ph-bnote">اكتب كود العينة في شريط السجل فوق، وبعدها علّق صورة الفورمة.</div>') +
-          '<div class="elk-ph-brow">' +
-            '<button class="elk-ph-bup" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
-            '<button class="elk-ph-bup ghost" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
-          '</div>' +
-          (info ? '<div class="elk-ph-bimg"><img src="" alt="" onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')"></div>' +
-            '<div class="elk-ph-btb"><button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
-            '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف الصورة</button></div>' : '');
-        if (info) {
-          dbGet(k).then(function (rec) {
-            var im = bar.querySelector('.elk-ph-bimg img');
-            if (im && rec && rec.data) im.src = rec.data;
-          });
-        }
-        syncUnderBtn();
-        return;
-      }
-
-      /* كمبيوتر */
-      var fab2 = $('elkPhotoFab'); if (fab2) fab2.style.display = 'none';
-      var sh = $('elkPhotoSheet'); if (sh) sh.style.display = 'none';
-      /* لو الشاشة اتكبّرت من موبايل لسطح مكتب: الشريط اللي جوه التبويب يتشال، اللوحة الجانبية بس */
-      var bar2 = $('elkPhotoBar'); if (bar2) { bar2.style.display = 'none'; }
-      var dk = $('elkPhotoDock');
-      if (!dk) return;
-      applyPanelW();
-      bindGrab(dk);
-      dk.style.display = 'block';
+      var head = '<div class="elk-ph-bh"><b>صورة الفورمة — ' + esc(TAB_LABEL[t] || t) + '</b>' +
+        (c ? '<span class="elk-ph-bcode">' + esc(c) + '</span>' : '') +
+        (info ? '<button class="elk-ph-fold" onclick="ELKPHOTO.fold()">' + (fold ? 'عرض' : 'إخفاء') + '</button>' : '') +
+        '</div>';
 
       if (!c) {
-        document.body.classList.add('elk-photo-dock');
-        dk.className = 'elk-ph-dock empty';
-        dk.innerHTML = '<div class="elk-ph-h">صورة الفورمة الورقية</div>' +
-          '<div class="elk-ph-empty">اكتب كود العينة في شريط السجل فوق التبويب، وبعدها علّق صورة الفورمة بتاعة ' +
-          esc(TAB_LABEL[t] || t) + '.</div>' +
-          '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>';
+        b.innerHTML = head +
+          '<div class="elk-ph-bnote">اكتب كود العينة في شريط السجل فوق، وبعدها علّق صورة الفورمة.</div>' + browHtml();
         return;
       }
       if (!info) {
-        document.body.classList.add('elk-photo-dock');
-        dk.className = 'elk-ph-dock empty';
-        dk.innerHTML = '<div class="elk-ph-h">صورة الفورمة — ' + esc(TAB_LABEL[t] || t) + '</div>' +
-          '<div class="elk-ph-empty">مفيش صورة معلّقة بالعينة <b>' + esc(c) + '</b> على التبويب ده.</div>' +
-          '<button class="elk-ph-up" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
-          '<button class="elk-ph-up ghost" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
-          '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>';
+        b.innerHTML = head + browHtml();
         return;
       }
-      if (dockState() === 'min') {
-        document.body.classList.remove('elk-photo-dock');
-        dk.className = 'elk-ph-dock min';
-        dk.innerHTML = '<button class="elk-ph-mini" onclick="ELKPHOTO.dock(\'open\')" title="عرض صورة الفورمة">صورة الفورمة</button>';
-        return;
-      }
-      document.body.classList.add('elk-photo-dock');
-      dk.className = 'elk-ph-dock open';
-      dk.innerHTML = '<div class="elk-ph-h"><b>صورة الفورمة — ' + esc(TAB_LABEL[t] || t) + '</b>' +
-        '<button onclick="ELKPHOTO.dock(\'min\')" title="تصغير">تصغير</button></div>' +
-        '<div class="elk-ph-code">العينة ' + esc(c) + '</div>' +
-        '<div class="elk-ph-img"><img src="" alt=""></div>' +
-        '<div class="elk-ph-grab" title="اسحب لتغيير عرض مساحة الصور"></div>' +
-        '<div class="elk-ph-foot">' +
-        '<button class="wide" onclick="ELKPHOTO.pick(\'camera\')">صوّر بالكاميرا</button>' +
-        '<button class="wide" onclick="ELKPHOTO.pick(\'file\')">ارفع صورة من الجهاز</button>' +
-        '<button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير</button>' +
-        '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف</button></div>';
+      b.innerHTML = head + browHtml() +
+        '<div class="elk-ph-bimg' + (fold ? ' off' : '') + '"><img src="" alt="" draggable="false"></div>' +
+        '<div class="elk-ph-btb"><button onclick="ELKPHOTO.view(\'' + esc(c) + '\',\'' + t + '\')">تكبير الصورة</button>' +
+        '<button class="danger" onclick="ELKPHOTO.del(\'' + esc(c) + '\',\'' + t + '\')">حذف الصورة</button></div>';
       dbGet(k).then(function (rec) {
-        var im = dk.querySelector('.elk-ph-img img');
-        if (im && rec && rec.data) {
-          im.src = rec.data;
-          im.onclick = function () { modal('صورة الفورمة — ' + (TAB_LABEL[t] || t) + ' · العينة ' + c, rec.data); };
-        }
+        var box = b.querySelector('.elk-ph-bimg');
+        var im = box ? box.querySelector('img') : null;
+        if (!im || !rec || !rec.data) return;
+        im.onload = function () { attachInlineZoom(box, im, function () { view(c, t); }); };
+        im.src = rec.data;
+        attachInlineZoom(box, im, function () { view(c, t); });
       });
     } catch (e) {}
   }
@@ -448,19 +646,43 @@
     '@media(max-width:1399px){body.elk-photo-dock{--elk-ph-w:380px}}',
     /* موبايل */
     '#elkPhotoFab{display:none!important}',
-    '.elk-ph-bar{background:#f5f8fd;border:1px solid #cfdcee;border-right:4px solid #3a5a8c;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-family:Cairo,sans-serif;scroll-margin-top:86px}',
-    '.elk-ph-bh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:#2f4b75;margin-bottom:8px}',
+    '.elk-ph-bar{background:#f5f8fd;border:1px solid #cfdcee;border-right:4px solid #3a5a8c;border-radius:8px;padding:9px 12px;margin:0 0 12px;font-family:Cairo,sans-serif;position:static!important}',
+    '.elk-ph-bh{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;font-size:.8rem;color:#2f4b75;margin-bottom:8px}',
+    '.elk-ph-bh b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.elk-ph-bh .elk-ph-bcode,.elk-ph-bh .elk-ph-fold{flex:0 0 auto}',
     '.elk-ph-bar.elk-under-btn .elk-ph-bh{padding-right:112px}',
+    '.elk-ph-fold{background:#fff;color:#2f4b75;border:1px solid #cfdcee;border-radius:6px;padding:3px 9px;font:700 .68rem Cairo,sans-serif;cursor:pointer;margin-right:auto;white-space:nowrap}',
     '.elk-ph-bcode{direction:ltr;background:#fff;border:1px solid #cfdcee;border-radius:6px;padding:1px 8px;font-weight:800}',
     '.elk-ph-bnote{font-size:.74rem;color:#b05a00;line-height:1.7;margin-bottom:8px}',
-    '.elk-ph-brow{display:flex;gap:8px;flex-wrap:wrap}',
-    '.elk-ph-bup{flex:1 1 45%;min-height:42px;background:#3a5a8c;color:#fff;border:none;border-radius:8px;padding:10px;font:700 .8rem Cairo,sans-serif;cursor:pointer}',
+    '.elk-ph-brow{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}',
+    '.elk-ph-bup{flex:1 1 45%;min-height:38px;background:#3a5a8c;color:#fff;border:none;border-radius:8px;padding:8px;font:700 .8rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-bup.ghost{background:#fff;color:#3a5a8c;border:1px solid #cfdcee}',
-    '.elk-ph-bimg{width:100%;height:42vh;min-height:230px;max-height:60vh;margin-top:8px;background:#f4f7fb;border:1px solid #cfdcee;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}',
-    '.elk-ph-bimg img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;background:#fff}',
-    '.elk-ph-btb{display:flex;gap:6px;margin-top:8px}',
-    '.elk-ph-btb button{background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:8px 12px;font:700 .76rem Cairo,sans-serif;cursor:pointer}',
+    '.elk-ph-bimg{width:100%;height:150px;max-height:150px;min-height:0;margin-top:8px;background:#f4f7fb;border:1px solid #cfdcee;border-radius:8px;display:block;overflow:hidden;position:relative!important;touch-action:pan-y}',
+    '.elk-ph-bimg.off{display:none!important}',
+    '.elk-ph-bimg.zoomed{touch-action:none}',
+    '.elk-ph-bimg img{position:absolute;top:0;left:0;width:100%!important;height:auto!important;max-width:none!important;max-height:none!important;display:block;transform-origin:0 0;will-change:transform;cursor:zoom-in;-webkit-user-select:none;user-select:none}',
+    '.elk-ph-bimg.zoomed img{cursor:grab}',
+    '.elk-ph-zpct{display:none;position:absolute;bottom:6px;left:6px;z-index:3;background:rgba(15,23,42,.82);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:2px 9px;font:700 .68rem Cairo,sans-serif;cursor:pointer}',
+    '.elk-ph-zpct.on{display:block}',
+    '.elk-ph-btb{display:flex;gap:6px;margin-top:6px}',
+    '.elk-ph-btb button{flex:1 1 auto;background:#eef3fb;color:#2f4b75;border:1px solid #cfdcee;border-radius:7px;padding:7px 12px;font:700 .76rem Cairo,sans-serif;cursor:pointer}',
     '.elk-ph-btb button.danger{background:#fff;color:#b42318;border-color:#f3c2c2}',
+    '@media(min-width:981px){.elk-ph-bimg{height:250px;max-height:250px}}',
+    /* العارض الكبير */
+    '.elk-pv{position:fixed;inset:0;z-index:2147482600;background:rgba(8,12,20,.96);display:none;flex-direction:column;font-family:Cairo,sans-serif;direction:rtl}',
+    '.elk-pv.on{display:flex}',
+    '.elk-pv-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#111827;color:#fff;border-bottom:1px solid #263043}',
+    '.elk-pv-bar b{flex:1 1 100px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.86rem}',
+    '.elk-pv-pct{font:700 .78rem Cairo,sans-serif;color:#cfe0fb;background:#1f2937;border-radius:20px;padding:2px 10px}',
+    '.elk-pv-acts{display:flex;gap:6px;flex-wrap:wrap}',
+    '.elk-pv-acts button{background:#1f2937;color:#eef0f3;border:1px solid #3d4556;border-radius:8px;padding:8px 12px;font:700 .8rem Cairo,sans-serif;cursor:pointer;min-height:40px}',
+    '.elk-pv-acts button.elk-pv-x{background:#fff!important;color:#111!important;border-color:#fff!important}',
+    '.elk-pv-stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;background:#0b0f16}',
+    '.elk-pv-stage img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;transform-origin:center center;will-change:transform;cursor:zoom-in;-webkit-user-select:none;user-select:none}',
+    '.elk-pv-stage.zoomed img{cursor:grab}',
+    '.elk-pv-hint{color:#9aa6bd;font-size:.7rem;text-align:center;padding:6px 10px 10px}',
+    'body.elk-pv-open{overflow:hidden!important}',
+    '@media print{.elk-pv{display:none!important}}',
     'body.dark-mode .elk-ph-bar{background:#252b36;border-color:#3d4556;border-right-color:#cfe0fb}',
     'body.dark-mode .elk-ph-bh{color:#cfe0fb}',
     'body.dark-mode .elk-ph-bcode{background:#161a21;border-color:#566073;color:#eef0f3}',
@@ -519,7 +741,6 @@
       };
     }
     window.addEventListener('resize', function () { render(); });
-    window.addEventListener('scroll', syncUnderBtn, { passive: true });
     setInterval(function () {
       var t = tab(), c = code();
       if (t !== window.__elkPhLastTab || c !== window.__elkPhLastCode) {
@@ -536,7 +757,8 @@
     view: view,
     viewSample: viewSample,
     del: del,
-    dock: function (v) { setDockState(v); render(); },
+    dock: function () { render(); },
+    fold: function (v) { setFold(typeof v === 'boolean' ? v : !folded()); render(); },
     has: has,
     count: function (c) { return countFor(c).n; },
     tabs: tabsWithPhoto,
